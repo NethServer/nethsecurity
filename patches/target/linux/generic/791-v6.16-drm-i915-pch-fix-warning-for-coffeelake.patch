@@ -1,0 +1,40 @@
+diff -ruN a/backport-6.12/791-v6.16-drm-i915-pch-fix-warning-for-coffeelake-on-SunrisePoint-PCH.patch b/backport-6.12/791-v6.16-drm-i915-pch-fix-warning-for-coffeelake-on-SunrisePoint-PCH.patch
+--- a/backport-6.12/791-v6.16-drm-i915-pch-fix-warning-for-coffeelake-on-SunrisePoint-PCH.patch
++++ b/backport-6.12/791-v6.16-drm-i915-pch-fix-warning-for-coffeelake-on-SunrisePoint-PCH.patch
+@@ -0,0 +1,36 @@
++From 090a47b4cd2800164c4e6f3b333e8534736960c0 Mon Sep 17 00:00:00 2001
++From: Jiajia Liu <liujiajia@kylinos.cn>
++Date: Wed, 23 Apr 2025 15:37:30 +0800
++Subject: drm/i915/pch: fix warning for coffeelake on SunrisePoint PCH
++
++i915/pch reports a warning on a mini PC which has a CoffeeLake-S GT2
++[UHD Graphics 630] [8086:3e92] and an ISA bridge - H110 LPC Controller
++[8086:a143].
++
++[5.608972] i915 0000:00:02.0: [drm] drm_WARN_ON(!display->platform.skylake && !display->platform.kabylake)
++
++NethSecurity: REMOVE this patch when the kernel is >= 6.16 (it is
++already upstream there).
++
++Backported to 6.12: the file is still drivers/gpu/drm/i915/soc/intel_pch.c
++and the platform checks use IS_COFFEELAKE(dev_priv).
++
++Signed-off-by: Jiajia Liu <liujiajia@kylinos.cn>
++Reviewed-by: Rodrigo Vivi <rodrigo.vivi@intel.com>
++Link: https://lore.kernel.org/r/20250423073730.585181-1-liujiajia@kylinos.cn
++Signed-off-by: Rodrigo Vivi <rodrigo.vivi@intel.com>
++---
++
++diff --git a/drivers/gpu/drm/i915/soc/intel_pch.c b/drivers/gpu/drm/i915/soc/intel_pch.c
++--- a/drivers/gpu/drm/i915/soc/intel_pch.c
+++++ b/drivers/gpu/drm/i915/soc/intel_pch.c
++@@ -60,7 +60,8 @@
++ 	case INTEL_PCH_SPT_DEVICE_ID_TYPE:
++ 		drm_dbg_kms(&dev_priv->drm, "Found SunrisePoint PCH\n");
++ 		drm_WARN_ON(&dev_priv->drm,
++-			    !IS_SKYLAKE(dev_priv) && !IS_KABYLAKE(dev_priv));
+++			    !IS_SKYLAKE(dev_priv) && !IS_KABYLAKE(dev_priv) &&
+++			    !IS_COFFEELAKE(dev_priv));
++ 		return PCH_SPT;
++ 	case INTEL_PCH_SPT_LP_DEVICE_ID_TYPE:
++ 		drm_dbg_kms(&dev_priv->drm, "Found SunrisePoint LP PCH\n");
