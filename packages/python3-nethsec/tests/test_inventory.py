@@ -1521,3 +1521,11 @@ def test_get_dmi_without_any_dmi_field():
 		'board': '',
 		'bios': {'version': '', 'vendor': ''}
 	}
+
+def test_fact_watchdog():
+	mock_result = MagicMock()
+	mock_result.stdout = '{"status": "running", "timeout": 30, "frequency": 5, "magicclose": false}'
+	with patch('subprocess.run', return_value=mock_result):
+		assert inventory.fact_watchdog(None) == {'enabled': True, 'status': 'running'}
+	with patch('subprocess.run', side_effect=FileNotFoundError):
+		assert inventory.fact_watchdog(None) == {'enabled': False, 'status': 'offline'}
