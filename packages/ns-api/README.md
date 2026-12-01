@@ -4316,12 +4316,32 @@ api-cli ns.account get-info
 
 Response example:
 ```json
-{"is_superuser": true, "default_password": false, "ordinary_admins": 2}
+{"is_superuser": true, "default_password": false, "ordinary_admins": 2, "admins_warning_hidden": false}
 ```
 
 - `is_superuser`: the caller is `root`, the controller account or the support account
 - `default_password`: `root` still uses the default password
 - `ordinary_admins`: number of admins that aren't superusers
+- `admins_warning_hidden`: the "no personal administrator accounts" warning has been dismissed
+
+### hide-admins-warning
+
+Hide the dashboard warning shown when there are no personal administrator accounts. The choice is saved in
+`users.ns_settings.hide_admins_warning`. Only superusers can call it, other admins get `{"error": "forbidden"}`.
+
+```bash
+api-cli ns.account hide-admins-warning
+```
+
+Response example:
+```json
+{"message": "success"}
+```
+
+To show the warning again:
+```bash
+uci delete users.ns_settings.hide_admins_warning && uci commit users
+```
 
 ## ns.backup
 

@@ -49,7 +49,8 @@ Authorization is done in Python with the `nethsec.users` library:
 - `caller_is_superuser(uci)` checks `NS_API_USER`, trusting callers that don't set it (like `ubus` or scripts run as `root`) as `root`
 
 The UI reads the role of the logged user from `ns.account get-info`, which also returns whether `root` still uses the
-default password and how many non-superuser administrators exist.
+default password and how many non-superuser administrators exist. When there are none, the dashboard shows a warning
+that a superuser can hide for everyone with `ns.account hide-admins-warning`.
 
 `ns-api-server` refuses generic `uci get` and `uci set` calls on the `rpcd`, `users` and `dropbear` configurations, so
 these can be changed only through `ns.users` and `ns.ssh`. `uci changes` and `uci revert` are still allowed.
