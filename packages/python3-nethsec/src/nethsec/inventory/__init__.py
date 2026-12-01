@@ -892,6 +892,11 @@ def fact_ha(uci: EUci):
 
     return { 'enabled': len(vrrp_instances) > 0, 'vips': len(ipaddresses) }
 
+def fact_watchdog(uci: EUci):
+    # procd reports running, stopped or offline (no watchdog device)
+    status = _run_json('ubus call system watchdog').get('status', 'offline')
+    return { 'enabled': status == 'running', 'status': status }
+
 def fact_default_password(uci: EUci):
     data = {
         'username': 'root',
