@@ -80,14 +80,16 @@ def edit_record(args):
     except:
         return utils.generic_error("record_not_found")
     rname = args["record"]
+    # remove the wildcard entry of the previous name/ip
+    old_ip = u.get('dhcp', rname, 'ip', default='')
+    old_name = u.get('dhcp', rname, 'name', default='')
+    remove_wildcard(u, old_ip, old_name)
     u.set('dhcp', rname, 'domain')
     u.set('dhcp', rname, 'ip', args["ip"])
     u.set('dhcp', rname, 'name', args["name"])
     u.set('dhcp', rname, 'ns_description', args["description"])
     if args["wildcard"]:
         add_wildcard(u, args['ip'], args['name'])
-    else:
-        remove_wildcard(u, args['ip'], args['name'])
     u.save('dhcp')
     return {"record": rname}
 
