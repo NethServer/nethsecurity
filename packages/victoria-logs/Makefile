@@ -44,7 +44,7 @@ define Package/victoria-logs
 	TITLE:=Victoria Logs
 	URL:=https://github.com/VictoriaMetrics/VictoriaLogs
 	DEPENDS:=$(GO_ARCH_DEPENDS) +rsyslog +ns-storage +python3-nethsec +python3-urllib +less
-	EXTRA_DEPENDS:=ns-storage (>=1.0.5)
+	EXTRA_DEPENDS:=ns-storage (>=1.1.0)
 endef
 
 define Package/victoria-logs/description
