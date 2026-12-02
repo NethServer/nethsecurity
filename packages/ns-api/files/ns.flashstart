@@ -111,11 +111,11 @@ elif cmd == 'call':
                     if not isinstance(server, str) or not __validate_server(server):
                         raise ValidationError('custom_servers', 'invalid', server)
 
-            # check for credentials
-            result = subprocess.run(['ns-flashstart', 'check-credentials', '--username', data['username'], '--password',
-                                     data['password']], capture_output=True)
-            if result.returncode != 0:
-                raise ValidationError('username', 'invalid_credentials')
+                # check for credentials, only when enabling: disabling must always be possible
+                result = subprocess.run(['ns-flashstart', 'check-credentials', '--username', data['username'],
+                                         '--password', data['password']], capture_output=True)
+                if result.returncode != 0:
+                    raise ValidationError('username', 'invalid_credentials')
 
             e_uci.set('flashstart', 'global', 'enabled', data['enabled'])
             if data['enabled']:
