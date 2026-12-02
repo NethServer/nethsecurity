@@ -21,7 +21,7 @@ define Package/ns-storage
 	CATEGORY:=NethSecurity
 	TITLE:=NethSecurity storage manager
 	URL:=https://github.com/NethServer/nethsecurity/
-	DEPENDS:=+parted +block-mount +rsync +tune2fs +blockd +rsyslog +dnsmasq-full +nvme-cli +smartmontools +telegraf
+	DEPENDS:=+parted +block-mount +rsync +tune2fs +blockd +rsyslog +dnsmasq-full +nvme-cli +smartmontools
 	EXTRA_DEPENDS:=telegraf (>=1.40.2)
 	PKGARCH:=all
 endef
