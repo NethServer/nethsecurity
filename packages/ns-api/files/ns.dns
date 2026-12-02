@@ -59,7 +59,6 @@ def remove_wildcard(u, ip, name):
             continue
         new.append(addr)
     u.set('dhcp', server, 'address', new)
-    u.save('dhcp')
 
 def add_wildcard(u, ip, name):
     remove_wildcard(u, ip, name)
@@ -71,42 +70,59 @@ def add_wildcard(u, ip, name):
 
     addr.append(f'/{name}/{ip}')
     u.set('dhcp', server, 'address', addr)
-    u.save('dhcp')
+
+def is_shared(u, rname, ip, name):
+    for r in utils.get_all_by_type(u, 'dhcp', 'domain'):
+        if r != rname and u.get('dhcp', r, 'ip', default='') == ip and u.get('dhcp', r, 'name', default='') == name:
+            return True
+    return False
+
+def is_record(u, rname):
+    # accept only DNS records
+    try:
+        return u.get('dhcp', rname) == 'domain'
+    except:
+        return False
 
 def edit_record(args):
     u = EUci()
-    try:
-        u.get('dhcp', args['record'])
-    except:
+    if not is_record(u, args.get('record')):
         return utils.generic_error("record_not_found")
     rname = args["record"]
+    old_ip = u.get('dhcp', rname, 'ip', default='')
+    old_name = u.get('dhcp', rname, 'name', default='')
+    changed = (old_ip, old_name) != (args['ip'], args['name'])
+    # keep the old wildcard if another record still uses the same name/ip
+    if not changed or not is_shared(u, rname, old_ip, old_name):
+        remove_wildcard(u, old_ip, old_name)
     u.set('dhcp', rname, 'domain')
     u.set('dhcp', rname, 'ip', args["ip"])
     u.set('dhcp', rname, 'name', args["name"])
     u.set('dhcp', rname, 'ns_description', args["description"])
     if args["wildcard"]:
         add_wildcard(u, args['ip'], args['name'])
-    else:
-        remove_wildcard(u, args['ip'], args['name'])
     u.save('dhcp')
     return {"record": rname}
 
 def get_record(args):
     u = EUci()
-    try:
-        record = u.get_all('dhcp', args['record'])
-    except:
+    if not is_record(u, args.get('record')):
         return utils.generic_error("record_not_found")
+    record = u.get_all('dhcp', args['record'])
     return {"name": record.get('name', ''), "ip": record.get("ip", ''), "description": record.get("ns_description",""), 'wildcard': is_wildcard(u, record.get("ip", ''),  record.get('name', ''))}
 
 def delete_record(args):
     u = EUci()
+    if not is_record(u, args.get('record')):
+        return utils.generic_error("record_not_found")
     used, matches = objects.is_used_object(u, f'dhcp/{args["record"]}')
     if used:
         return utils.validation_error("record", "dns_record_is_used", matches)
     try:
         record = u.get_all('dhcp', args['record'])
-        remove_wildcard(u, record.get("ip", ''), record.get('name', ''))
+        # keep the wildcard if another record still uses the same name/ip
+        if not is_shared(u, args['record'], record.get("ip", ''), record.get('name', '')):
+            remove_wildcard(u, record.get("ip", ''), record.get('name', ''))
         u.delete('dhcp', args['record'])
         u.save('dhcp')
     except:
