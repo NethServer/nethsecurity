@@ -44,7 +44,7 @@ def save_license(content: str) -> None:
         logging.info("License updated")
         license_updated = True
 
-    if license_updated:
+    if license_updated and subprocess.run(["/etc/init.d/netifyd", "running"], check=False, capture_output=True).returncode == 0:
         logging.debug("Reloading netifyd service")
         subprocess.run(
             ["/etc/init.d/netifyd", "reload"], check=True, capture_output=True
@@ -86,6 +86,8 @@ if __name__ == "__main__":
     handler = logging.handlers.SysLogHandler("/dev/log", logging.handlers.SysLogHandler.LOG_DAEMON)
     handler.ident = "dpi-license-update: "
     logger.addHandler(handler)
+    # retries are expected at boot, before DNS is up: log only the final failure
+    logging.getLogger("urllib3").setLevel(logging.ERROR)
 
     try:
         upstream_license = download_license()

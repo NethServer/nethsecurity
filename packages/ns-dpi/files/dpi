@@ -15,5 +15,7 @@
 /usr/sbin/dpi-config
 # Apply nftables rules
 /usr/sbin/dpi-nft
-# reload netifyd daemon
-/etc/init.d/netifyd reload
+# reload netifyd daemon, at boot it isn't started yet and reads the config when it starts
+if /etc/init.d/netifyd running; then
+    /etc/init.d/netifyd reload
+fi
