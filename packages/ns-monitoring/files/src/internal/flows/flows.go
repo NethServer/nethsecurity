@@ -94,7 +94,8 @@ func (t *Tracker) Handle(records []netify.Record) []Event {
 		rec := &records[i]
 		f := &rec.Flow
 		switch rec.Type {
-		case netify.TypeFlowDPIComplete, netify.TypeFlowDPIUpdate:
+		// flow_dpi_update can carry a digest that changes once the application is detected.
+		case netify.TypeFlowDPIComplete:
 			meta := newMeta(rec)
 			t.flows[f.Digest] = &entry{meta: meta, lastSeen: f.LastSeenAt}
 			events = append(events, Event{Time: f.LastSeenAt, Type: TypeFlow, Digest: f.Digest, Meta: meta})
@@ -131,6 +132,22 @@ func (t *Tracker) Sweep(cutoff int64) int {
 		}
 	}
 	return dropped
+}
+
+// MovedFrom returns the tracked digest f was known by, when its digest changed after we started tracking it.
+func (t *Tracker) MovedFrom(f *netify.Flow) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if _, ok := t.flows[f.Digest]; ok {
+		return ""
+	}
+	for _, prev := range f.DigestPrev {
+		if _, ok := t.flows[prev]; ok {
+			return prev
+		}
+	}
+	return ""
 }
 
 // Len returns the number of tracked flows.

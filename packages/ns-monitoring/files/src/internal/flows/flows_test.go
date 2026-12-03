@@ -38,7 +38,7 @@ func TestHandle(t *testing.T) {
 		t.Errorf("stats of unknown flow not skipped: %+v", ev)
 	}
 
-	ev = tr.Handle([]netify.Record{stats(netify.TypeFlowPurge, "a", 3000), {Type: netify.TypeFlow}})
+	ev = tr.Handle([]netify.Record{stats(netify.TypeFlowPurge, "a", 3000), {Type: netify.TypeFlow}, {Type: netify.TypeFlowDPIUpdate}})
 	if len(ev) != 1 || ev[0].Type != TypePurge || ev[0].Reason != "closed" || ev[0].Meta == nil || tr.Len() != 0 {
 		t.Errorf("purge = %+v, tracked = %d", ev, tr.Len())
 	}
@@ -50,6 +50,24 @@ func TestSweep(t *testing.T) {
 	tr.Handle([]netify.Record{stats(netify.TypeFlowStats, "new", 5000)})
 	if dropped := tr.Sweep(2000); dropped != 1 || tr.Len() != 1 {
 		t.Errorf("Sweep() dropped %d, tracked %d", dropped, tr.Len())
+	}
+}
+
+func TestMovedFrom(t *testing.T) {
+	tr := NewTracker()
+	tr.Handle([]netify.Record{dpi("b")})
+	for _, c := range []struct {
+		digest string
+		prev   []string
+		want   string
+	}{
+		{"b", []string{"a", "b"}, ""},
+		{"c", []string{"a", "b", "c"}, "b"},
+		{"z", []string{"y", "z"}, ""},
+	} {
+		if got := tr.MovedFrom(&netify.Flow{Digest: c.digest, DigestPrev: c.prev}); got != c.want {
+			t.Errorf("MovedFrom(%q, %v) = %q, want %q", c.digest, c.prev, got, c.want)
+		}
 	}
 }
 

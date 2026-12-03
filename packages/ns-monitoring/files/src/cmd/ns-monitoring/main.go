@@ -119,9 +119,9 @@ func handleFlows(logger *slog.Logger, tracker *flows.Tracker, st *store.Store) h
 		}
 
 		for i := range records {
-			if f := &records[i].Flow; len(f.DigestPrev) > 0 {
+			if prev := tracker.MovedFrom(&records[i].Flow); prev != "" {
 				logger.WarnContext(r.Context(), "flow digest changed",
-					slog.String("type", records[i].Type), slog.String("digest", f.Digest), slog.Any("digest_prev", f.DigestPrev))
+					slog.String("type", records[i].Type), slog.String("digest", records[i].Flow.Digest), slog.String("tracked", prev))
 			}
 		}
 
