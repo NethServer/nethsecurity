@@ -24,6 +24,9 @@ import sqlite3
 import csv
 from zoneinfo import ZoneInfo
 
+# hybrid post-quantum group first, classic fallbacks after (uci list)
+TLS_GROUPS = ['X25519MLKEM768', 'X25519', 'secp384r1']
+
 ## Utils
 
 def is_bridge(name):
@@ -354,6 +357,7 @@ def add_instance():
     u.set("openvpn", instance, 'auth','SHA256') # digest
     u.set("openvpn", instance, 'cipher','AES-256-GCM')
     u.set("openvpn", instance, 'tls_version_min','1.2')
+    u.set("openvpn", instance, 'tls_groups', TLS_GROUPS)
     u.set("openvpn", instance, 'ns_auth_mode', 'certificate')
     u.set('openvpn', instance, 'ns_tag', ["automated"])
     u.set('openvpn', instance, 'tun_mtu', '1500')
@@ -926,6 +930,7 @@ def regenerate_user_certificate(ovpninstance, user, expiration):
     env = os.environ.copy()
     env["EASYRSA_PKI"] = pki_dir
     env["EASYRSA_CERT_EXPIRE"] = str(expiration)
+    env["EASYRSA_KEY_SIZE"] = "3072"
     env["EASYRSA_BATCH"] = "1"
 
     try:

@@ -21,6 +21,9 @@ from nethsec import utils, firewall, ovpn
 from datetime import datetime
 import time
 
+# hybrid post-quantum group first, classic fallbacks after (uci list)
+TLS_GROUPS = ['X25519MLKEM768', 'X25519', 'secp384r1']
+
 # Utils
 
 def read_file(file_name):
@@ -55,6 +58,10 @@ def setup_firewall(u, name, device, link):
         firewall.add_trusted_zone(u, "openvpn", [ovpn_interface])
     else:
         firewall.add_device_to_zone(u, device, 'openvpn')
+
+def to_groups(value):
+    # accept both the OpenVPN 'a:b:c' string and a list
+    return value.split(':') if isinstance(value, str) else list(value)
 
 def remove_files(file_list):
     for file_path in file_list:
@@ -165,6 +172,7 @@ def import_client(tunnel):
         ext = subprocess.run(["openssl", "x509", "-noout", "-ext", "keyUsage", "-in", cert], capture_output=True, text=True, check=True)
         if ext and "Key Agreement" in ext.stdout:
             u.set("openvpn", iname, "remote_cert_tls", "server")
+        u.set("openvpn", iname, "tls_groups", TLS_GROUPS)
     
     u.set("openvpn", iname, "proto", tunnel['Protocol'])
     u.set("openvpn", iname, "port", tunnel['RemotePort'])
@@ -220,6 +228,8 @@ def edit_server(args):
          tunnel = u.get_all("openvpn", args['id'])
     except:
         return utils.generic_error("tunnel_not_found")
+    # keep the crypto of existing tunnels unless the caller changes it
+    args.setdefault('tls_groups', tunnel.get('tls_groups', ''))
     for opt in tunnel:
         u.delete("openvpn", args['id'], opt)
     setup_server(u, args['id'], args)
@@ -232,6 +242,10 @@ def add_server(args):
     u = EUci()
     if u.get("network", args["ns_name"], default=None) is not None:
         return utils.validation_error("ns_name", "network_conflict")
+    # static key mode is deprecated in OpenVPN 2.7 and removed in 2.8
+    if args.get('topology') == 'p2p':
+        return utils.validation_error("topology", "static_key_deprecated", "p2p")
+    args.setdefault('tls_groups', TLS_GROUPS)
     iname = utils.get_id(args['ns_name'])
     setup_server(u, iname, args)
     return {"id": iname}
@@ -286,10 +300,6 @@ def setup_server(u, iname, tunnel):
         # OpenVPN >= 2.7 refuses static-key-only configs without this flag
         u.set("openvpn", iname, "allow_deprecated_insecure_static_crypto", "1")
 
-        # disable default BF-CBC cipher not supported by OpenSSL
-        if tunnel.get('cipher', None):
-            u.set('openvpn', iname, 'cipher', 'AES-128-CBC')
-
     push = [f"topology {tunnel['topology']}"]
     for r in tunnel['local']:
         (ip, prefix) = r.split("/")
@@ -305,6 +315,8 @@ def setup_server(u, iname, tunnel):
     for opt in ['cipher', 'compress', 'auth', 'tls_version_min']:
         if tunnel.get(opt, None):
             u.set('openvpn', iname, opt, tunnel.get(opt))
+    if tunnel['topology'] == "subnet" and tunnel.get('tls_groups'):
+        u.set('openvpn', iname, 'tls_groups', to_groups(tunnel['tls_groups']))
 
     # custom properties not honored by openvpn config
     u.set("openvpn", iname, "ns_public_ip", tunnel['ns_public_ip'])
@@ -697,12 +709,14 @@ def setup_client(u, iname, args):
 
     if args.get('ifconfig_local', None) and  args.get('ifconfig_remote', None):
         u.set('openvpn', iname, 'ifconfig', f"{args.get('ifconfig_local')} {args.get('ifconfig_remote')}")
-        # disable default BF-CBC cipher not supported by OpenSSL
+        # BF-CBC default is not in OpenSSL 3 and static key mode can't use GCM
         if args.get('cipher', None) is None:
-            u.set('openvpn', iname, 'cipher', 'AES-128-CBC')
+            u.set('openvpn', iname, 'cipher', 'AES-256-CBC')
     else:
         # subnet topology
         u.set('openvpn', iname, 'client', '1')
+        if args.get('tls_groups'):
+            u.set('openvpn', iname, 'tls_groups', to_groups(args['tls_groups']))
 
     if args.get('secret', None):
         secret_f =  f"{base_dir}secret"
@@ -733,6 +747,10 @@ def edit_client(args):
          tunnel = u.get_all("openvpn", args['id'])
     except:
         return utils.generic_error("tunnel_not_found")
+    # keep the crypto of existing tunnels unless the caller changes it
+    args.setdefault('tls_groups', tunnel.get('tls_groups', ''))
+    if 'cipher' not in args and tunnel.get('cipher'):
+        args['cipher'] = tunnel['cipher']
     for opt in tunnel:
         u.delete("openvpn", args['id'], opt)
     setup_client(u, args['id'], args)
@@ -742,6 +760,7 @@ def add_client(args):
     u = EUci()
     if u.get("network", args["ns_name"], default=None) is not None:
         return utils.validation_error("ns_name", "network_conflict")
+    args.setdefault('tls_groups', TLS_GROUPS)
     iname = utils.get_id(args["ns_name"])
     setup_client(u, iname, args)
     return {"id": iname}

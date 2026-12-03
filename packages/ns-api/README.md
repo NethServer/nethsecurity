@@ -1117,8 +1117,11 @@ The following fields are aoptionals:
 - password
 - compress
 - auth
-- cipher
+- cipher: for p2p topology it defaults to `AES-256-CBC`, since static key mode can't use GCM
 - disable_dco: `1` to turn off data channel offload (DCO), defaults to `0`
+- tls_groups: TLS key exchange groups, as a list or as an `a:b:c` string. Defaults to
+  `["X25519MLKEM768", "X25519", "secp384r1"]`: the hybrid post-quantum group first, classic groups as fallback.
+  Ignored by p2p topology
 
 Response example:
 ```json
@@ -1134,6 +1137,8 @@ Edit a tunnel client with subnet topology:
 api-cli ns.ovpntunnel edit-client --data '{"id": "ns_client1", "ns_name": "client1", "port": "2001", "proto": "tcp", "dev_type": "tun", "remote": ["192.168.5.1"], "compress": "", "auth": "", "cipher": "", "certificate": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANxxxx\n-----END CERTIFICATE-----\n", "enabled": "1", "username": "myuser", "password": "mypass"}'
 ```
 
+When `tls_groups` or `cipher` are missing, `edit-client` keeps the current value: the crypto of an existing tunnel changes only on request.
+
 Edit a tunnel client with p2p topology:
 ```
 api-cli ns.ovpntun edit-client --data '{"id": "ns_client1", "ns_name": "client1", "port": "2001", "proto": "tcp", "dev_type": "tun", "remote": ["192.168.5.1"], "compress": "", "auth": "", "cipher": "", "secret": "#\n-----END OpenVPN Static key V1-----", "enabled": "1", "ifconfig_local": "10.0.0.1", "ifconfig_remote": "10.0.0.2", "route": ["192.168.78.0/24"]}'
@@ -1146,12 +1151,17 @@ Add a tunnel server with subnet topology:
 api-cli ns.ovpntunnel add-server --data '{"ns_name": "server1", "port": "2001", "topology": "subnet", "proto": "tcp", "local": ["192.168.100.0/24"], "remote": ["192.168.5.0/24"], "compress": "", "auth": "", "cipher": "", "ns_public_ip": ["1.2.3.4"], "tls_version_min": "1.2", "server": "192.168.4.0/24"}'
 ``` 
 
-Add a tunnel server with p2p topology:
-```
-api-cli ns.ovpntunnel add-server --data '{"ns_name": "server2", "port": "2003", "topology": "p2p", "proto": "tcp", "local": ["192.168.100.0/24"], "remote": ["192.168.5.0/24"], "secret": "#\n# 2048 bit OpenVPN static key\n#\n-----BEGIN OpenVPN Static key V1-----....----END OpenVPN Static key V1-----\n", "compress": "", "auth": "", "cipher": "", "ns_public_ip": ["1.2.3.4"], "tls_version_min": "1.2", "ifconfig_local": "192.168.3.1", "ifconfig_remote": "192.168.3.2"}'
+New servers with p2p topology (static key) are refused: OpenVPN 2.7 deprecates static key mode and 2.8 removes it.
+Existing p2p servers can still be edited with `edit-server`.
+```json
+{"validation": {"errors": [{"parameter": "topology", "message": "static_key_deprecated", "value": "p2p"}]}}
 ```
 
 The optional `disable_dco` field set to `1` turns off data channel offload (DCO), defaults to `0`.
+
+The optional `tls_groups` field sets the TLS key exchange groups, as a list or as an `a:b:c` string.
+It defaults to `["X25519MLKEM768", "X25519", "secp384r1"]`: the hybrid post-quantum group first, classic groups as fallback.
+New certificates are RSA 3072 bit and new DH parameters are 3072 bit.
 
 Response example:
 ```json
@@ -1160,7 +1170,8 @@ Response example:
 
 ### edit-server
 
-Edit a tunnel server. The API takes the same object passed to the `add-client`, plus the `id` field:
+Edit a tunnel server. The API takes the same object passed to the `add-server`, plus the `id` field.
+When `tls_groups` is missing, the current value is kept:
 ```
 api-cli ns.ovpntunnel edit-server --data '{"id": "ns_server1", "ns_name": "server1", "port": "2002", "topology": "subnet", "proto": "tcp", "local": ["192.168.100.0/24"], "remote": ["192.168.5.0/24"], "compress": "", "auth": "", "cipher": "", "ns_public_ip": ["1.2.3.4"], "tls_version_min": "1.2", "server": "192.168.4.0/24"}'
 ``` 
@@ -1240,6 +1251,8 @@ Import a tunnel client from NS7 exported json file:
 ```
 cat client.json | api-cli ns.ovpntunnel import-client --data -
 ```
+
+Certificate tunnels get the default `tls_groups` (see `add-client`).
 
 ### export-client
 
@@ -1480,6 +1493,11 @@ Response example:
 ```json
 {"instance": "ns_roadwarrior2"}
 ```
+
+New instances get `tls_groups` set to `X25519MLKEM768 X25519 secp384r1`: the hybrid post-quantum group first, classic groups as fallback.
+The client profile has no `tls-groups` line, so older clients still connect with a classic group.
+The CA, server and user certificates are RSA 3072 bit, the DH parameters 3072 bit.
+User certificates added later to an existing instance are RSA 3072 bit too, signed by the existing CA.
 
 ### remove-instance
 
