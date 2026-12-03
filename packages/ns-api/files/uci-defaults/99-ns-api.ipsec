@@ -16,3 +16,19 @@ do
   fi
 done
 uci commit ipsec
+
+# Remove from the ipsec firewall zone the interfaces of deleted IPsec tunnels
+
+zone=$(uci show firewall | grep -E "^firewall\.[^.]+\.name='ipsec'$" | cut -d. -f2)
+if [ -n "$zone" ]; then
+  for net in $(uci -q get "firewall.$zone.network"); do
+    case "$net" in
+      ipsec[0-9]*)
+        if ! uci -q get "network.$net" > /dev/null; then
+          uci del_list "firewall.$zone.network=$net"
+        fi
+        ;;
+    esac
+  done
+  uci commit firewall
+fi

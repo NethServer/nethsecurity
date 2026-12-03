@@ -488,7 +488,7 @@ def delete_tunnel(id):
     try:
         for tunnel in utils.get_all_by_type(u, 'ipsec', 'tunnel'):
             if tunnel.startswith(f'{id}_tunnel'):
-                 if_id = u.get('ipsec', f'{id}_tunnel', 'if_id', default=None)
+                 if_id = u.get('ipsec', tunnel, 'if_id', default=if_id)
                  u.delete('ipsec', tunnel)
         u.delete('ipsec', id)
         u.save('ipsec')
@@ -496,7 +496,8 @@ def delete_tunnel(id):
         return utils.generic_error('cant_delete_tunnel')
 
     firewall.delete_linked_sections(u, f'ipsec/{id}')
-    firewall.remove_interface_from_zone(u, ipsec.IPSEC_ZONE, f'ipsec{if_id}')
+    if if_id is not None:
+        firewall.remove_interface_from_zone(u, f'ipsec{if_id}', ipsec.IPSEC_ZONE)
     return {"result": "success"}
 
 def disable_tunnel(id):
