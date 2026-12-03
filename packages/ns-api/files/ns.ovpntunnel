@@ -230,6 +230,7 @@ def edit_server(args):
         return utils.generic_error("tunnel_not_found")
     # keep the crypto of existing tunnels unless the caller changes it
     args.setdefault('tls_groups', tunnel.get('tls_groups', ''))
+    args.setdefault('tls_version_min', tunnel.get('tls_version_min', ''))
     for opt in tunnel:
         u.delete("openvpn", args['id'], opt)
     setup_server(u, args['id'], args)
@@ -246,6 +247,8 @@ def add_server(args):
     if args.get('topology') == 'p2p':
         return utils.validation_error("topology", "static_key_deprecated", "p2p")
     args.setdefault('tls_groups', TLS_GROUPS)
+    if not args.get('tls_version_min'):
+        args['tls_version_min'] = '1.3'
     iname = utils.get_id(args['ns_name'])
     setup_server(u, iname, args)
     return {"id": iname}

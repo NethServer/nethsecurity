@@ -37,7 +37,7 @@ both ends must change together, so an update never changes it and an edit change
 
 | VPN | New default | Fallback for old peers | Where |
 |---|---|---|---|
-| OpenVPN road warrior and tunnels | `tls_groups` `X25519MLKEM768 X25519 secp384r1`, RSA 3072 certificates, DH 3072 | Classic group: TLS 1.2 or OpenSSL without ML-KEM | `ns.ovpnrw`, `ns.ovpntunnel`, `ns-openvpn` PKI scripts |
+| OpenVPN road warrior and tunnels | `tls_groups` `X25519MLKEM768 X25519 secp384r1`, `tls_version_min` `1.3`, RSA 3072 certificates, DH 3072 | Classic group with OpenSSL without ML-KEM; lower `tls_version_min` to `1.2` for clients without TLS 1.3 | `ns.ovpnrw`, `ns.ovpntunnel`, `ns-openvpn` PKI scripts |
 | OpenVPN static key (p2p) | New servers refused (deprecated in 2.7, removed in 2.8); new p2p clients default to `AES-256-CBC` | Existing p2p tunnels keep working | `ns.ovpntunnel` |
 | WireGuard | Preshared key on every new peer | Peers without one keep working | `ns.wireguard` |
 
@@ -45,10 +45,11 @@ Notes:
 
 - OpenVPN 2.7 on OpenSSL 3.5 already negotiates `X25519MLKEM768` without `tls-groups`.
   The setting pins the order and drops P-256 and finite-field groups from the TLS 1.3 list.
-  A TLS 1.3 client that offers only P-256 fails, TLS 1.2 clients fall back to ECDHE or DHE.
+  A TLS 1.3 client that offers only P-256 fails.
 - The road warrior client profile has no `tls-groups` line: OpenVPN 2.4 doesn't know the option,
   and clients pick the hybrid by themselves when their OpenSSL has it.
-- `tls_version_min` stays `1.2`: OpenVPN built on OpenSSL older than 1.1.1 (for example NethServer 7) has no TLS 1.3.
+- New servers require TLS 1.3 (`tls_version_min` `1.3`). OpenVPN built on OpenSSL older than 1.1.1 (for example NethServer 7) has no TLS 1.3:
+  set `tls_version_min` to `1.2` on the server for those clients. Tunnel clients set no floor, so they still reach old servers.
 - Adding a preshared key to an existing WireGuard peer breaks its handshake until it imports the new configuration.
 
 Check what a tunnel negotiated:

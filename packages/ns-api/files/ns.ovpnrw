@@ -356,7 +356,7 @@ def add_instance():
     u.set("openvpn", instance, 'compress','')
     u.set("openvpn", instance, 'auth','SHA256') # digest
     u.set("openvpn", instance, 'cipher','AES-256-GCM')
-    u.set("openvpn", instance, 'tls_version_min','1.2')
+    u.set("openvpn", instance, 'tls_version_min','1.3')
     u.set("openvpn", instance, 'tls_groups', TLS_GROUPS)
     u.set("openvpn", instance, 'ns_auth_mode', 'certificate')
     u.set('openvpn', instance, 'ns_tag', ["automated"])
@@ -583,6 +583,9 @@ def set_configuration(args):
 
     for opt in ["client_to_client", "dev_type", "ns_public_ip", "ns_auth_mode", "proto", "ns_description", "auth", "cipher", "compress", "port"]:
         u.set("openvpn", ovpninstance, opt, args.get(opt,''))
+    # change the TLS floor only when the caller sends it
+    if "tls_version_min" in args:
+        u.set("openvpn", ovpninstance, "tls_version_min", args["tls_version_min"])
 
     if args["ns_auth_mode"] == "username_password":
         if db_is_local:

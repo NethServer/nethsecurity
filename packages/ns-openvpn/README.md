@@ -49,6 +49,7 @@ The API will:
 - setup the PKI (Public Key Infrastructure) inside `/etc/openvpn/<instance>/pki` with `ns-openvpnrw-init-pki`:
   RSA 3072 bit keys and 3072 bit DH parameters
 - set `tls_groups` to `X25519MLKEM768 X25519 secp384r1`: hybrid post-quantum key exchange first, classic groups as fallback
+- set `tls_version_min` to `1.3`
 - create default firewall rules to access the `ns_roadwarrior1` server from the WAN
 
 On client connect, the server will execute all scripts inside `/usr/libexec/ns-openvpn/connect-scripts/` directory in lexicographical order.
@@ -209,7 +210,7 @@ The `config` parameter is the OpenVPN configuration file, the value reported ins
 
 Tunnels are normal `openvpn` sections inside `/etc/config/openvpn`.
 
-New tunnels use certificates (subnet topology) with RSA 3072 bit keys and the same `tls_groups` as road warrior instances.
+New tunnels use certificates (subnet topology) with RSA 3072 bit keys and the same `tls_groups` and `tls_version_min` as road warrior instances.
 Static key (p2p) servers can't be created anymore: OpenVPN 2.7 deprecates static key mode and 2.8 removes it.
 Existing p2p tunnels keep working and p2p clients can still be added to connect to existing servers.
 
