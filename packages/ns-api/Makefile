@@ -98,6 +98,8 @@ define Package/ns-api/install
 	$(INSTALL_DATA) ./files/ns.flashstart.json $(1)/usr/share/rpcd/acl.d/
 	$(INSTALL_BIN) ./files/ns.dpireport $(1)/usr/libexec/rpcd/
 	$(INSTALL_DATA) ./files/ns.dpireport.json $(1)/usr/share/rpcd/acl.d/
+	$(INSTALL_BIN) ./files/ns.traffic $(1)/usr/libexec/rpcd/
+	$(INSTALL_DATA) ./files/ns.traffic.json $(1)/usr/share/rpcd/acl.d/
 	$(INSTALL_BIN) ./files/ns.report $(1)/usr/libexec/rpcd/
 	$(INSTALL_DATA) ./files/ns.report.json $(1)/usr/share/rpcd/acl.d/
 	$(INSTALL_BIN) ./files/ns.dedalo $(1)/usr/libexec/rpcd/

@@ -70,6 +70,10 @@ define Package/ns-monitoring/install
 	$(INSTALL_CONF) ./files/netifyd/plugins.d/10-ns-stats.conf $(1)/etc/netifyd/plugins.d/10-ns-stats.conf
 	$(INSTALL_CONF) ./files/netifyd/netify-ns-stats-proc.json $(1)/etc/netifyd/netify-ns-stats-proc.json
 	$(INSTALL_CONF) ./files/netifyd/netify-ns-stats-sink.json $(1)/etc/netifyd/netify-ns-stats-sink.json
+	## ns-monitoring
+	$(INSTALL_CONF) ./files/netifyd/plugins.d/10-ns-monitoring.conf $(1)/etc/netifyd/plugins.d/10-ns-monitoring.conf
+	$(INSTALL_CONF) ./files/netifyd/netify-ns-monitoring-proc.json $(1)/etc/netifyd/netify-ns-monitoring-proc.json
+	$(INSTALL_CONF) ./files/netifyd/netify-ns-monitoring-sink.json $(1)/etc/netifyd/netify-ns-monitoring-sink.json
 	# additional binaries
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) ./files/ns-stats-cleanup $(1)/usr/bin/ns-stats-cleanup
