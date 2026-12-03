@@ -1,0 +1,4 @@
+config main 'main'
+	option enabled '1'
+	option engine 'DetectionOnly'
+	option crs_enabled '1'
