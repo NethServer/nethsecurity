@@ -69,6 +69,8 @@ if __name__ == "__main__":
     handler = logging.handlers.SysLogHandler("/dev/log", logging.handlers.SysLogHandler.LOG_DAEMON)
     handler.ident = "dpi-update: "
     logger.addHandler(handler)
+    # retries are expected at boot, before DNS is up: log only the final failure
+    logging.getLogger("urllib3").setLevel(logging.ERROR)
 
     e_uci = EUci()
     system_id = e_uci.get("ns-plug", "config", "system_id", dtype=str, default="")

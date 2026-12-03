@@ -86,6 +86,8 @@ if __name__ == "__main__":
     handler = logging.handlers.SysLogHandler("/dev/log", logging.handlers.SysLogHandler.LOG_DAEMON)
     handler.ident = "dpi-license-update: "
     logger.addHandler(handler)
+    # retries are expected at boot, before DNS is up: log only the final failure
+    logging.getLogger("urllib3").setLevel(logging.ERROR)
 
     try:
         upstream_license = download_license()
