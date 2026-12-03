@@ -799,6 +799,165 @@ Response:
 ```
 
 
+## ns.traffic
+
+Traffic history from the ns-monitoring database. Times are unix milliseconds, bytes are `download` (from the remote side) and `upload` (from the device).
+
+### get-summary
+
+Totals for a time range:
+```
+api-cli ns.traffic get-summary --data '{"from": 1796284800000, "to": 1796288400000, "filters": {"applications": ["netify.google"]}}'
+```
+
+`filters` is optional. It takes `devices` (device keys: a MAC, an IP, or `unit` for the firewall itself), `applications`, `protocols`, `remotes` and `interfaces` lists: values of one list are ORed, lists are ANDed. An interface matches both the source and the destination interface.
+
+The range is read from 1 minute buckets up to 6 hours, 15 minutes buckets up to 7 days, 1 hour buckets beyond. `flows` counts the flows started in the range.
+
+Example:
+```json
+{
+  "download": 1589134131,
+  "upload": 148201342,
+  "devices": 47,
+  "flows": 20540,
+  "peak": {
+    "time": 1796285400000,
+    "bucket": 60000,
+    "bytes_per_second": 8361250,
+    "device": {"key": "04:f0:ee:10:65:44", "mac": "04:f0:ee:10:65:44", "ip": "192.168.5.234"}
+  }
+}
+```
+
+`peak` is the bucket that moved the most bytes and the device that moved most of them, `null` when there's no traffic.
+
+### get-timeline
+
+Download and upload bytes over a time range, same parameters as `get-summary`:
+```
+api-cli ns.traffic get-timeline --data '{"from": 1796284800000, "to": 1796288400000}'
+```
+
+Example:
+```json
+{
+  "step": 60000,
+  "buckets": [
+    {"time": 1796284800000, "download": 52428800, "upload": 4194304}
+  ]
+}
+```
+
+`step` is the bucket length in ms, picked to give at most 120 buckets. Buckets with no traffic are left out.
+
+### list-top
+
+The 10 devices, applications or remote hosts with the most traffic, same parameters as `get-summary` plus `by` (`devices`, `applications` or `remotes`):
+```
+api-cli ns.traffic list-top --data '{"from": 1796284800000, "to": 1796288400000, "by": "devices"}'
+```
+
+Example:
+```json
+{
+  "items": [
+    {"value": "84:fd:d1:8f:97:88", "download": 2705806856, "upload": 10669639, "mac": "84:fd:d1:8f:97:88", "ip": "192.168.5.196"}
+  ]
+}
+```
+
+`value` is the device key, the application tag or the remote host. Only devices carry `mac` and `ip`.
+
+### list-flows
+
+Flows started in a time range, newest first, same parameters as `get-summary` plus `page` (from 1, default 1) and `page_size` (10, 25, 50 or 100, default 50):
+```
+api-cli ns.traffic list-flows --data '{"from": 1796284800000, "to": 1796288400000, "page": 1, "page_size": 50}'
+```
+
+Example:
+```json
+{
+  "total": 189223,
+  "flows": [
+    {
+      "id": 2491521, "first_seen_at": 1796293845985, "last_seen_at": 1796293846061, "ended_at": null, "reason": null,
+      "device_key": "00:e2:69:12:b4:0a", "device_mac": "00:e2:69:12:b4:0a", "local_ip": "192.168.5.2", "local_port": 42914,
+      "application": "netify.whatsapp", "protocol": "HTTP/S", "remote": "mmx-ds.cdn.whatsapp.net",
+      "other_ip": "157.240.231.60", "other_port": 443, "ip_protocol": 6, "src_iface": "eth0", "dst_iface": "eth4",
+      "download": 0, "upload": 0
+    }
+  ]
+}
+```
+
+`ended_at` and `reason` (`closed` or `expired`) are `null` while the flow is open.
+
+### get-flow-timeline
+
+Flows started over a time range, same parameters and buckets as `get-timeline`:
+```
+api-cli ns.traffic get-flow-timeline --data '{"from": 1796284800000, "to": 1796288400000}'
+```
+
+Example:
+```json
+{"step": 60000, "buckets": [{"time": 1796293800000, "flows": 2769}]}
+```
+
+### list-connections
+
+The 25 application and remote host pairs with the most traffic, same parameters as `get-summary`:
+```
+api-cli ns.traffic list-connections --data '{"from": 1796284800000, "to": 1796288400000, "filters": {"devices": ["00:e2:69:12:b4:0a"]}}'
+```
+
+Example:
+```json
+{"items": [{"application": "netify.microsoft", "remote": "1d.tlu.dl.delivery.mp.microsoft.com", "download": 570529680, "upload": 11163834}]}
+```
+
+### get-device
+
+A device with every address it used, newest first:
+```
+api-cli ns.traffic get-device --data '{"key": "00:e2:69:12:b4:0a"}'
+```
+
+Example:
+```json
+{
+  "key": "00:e2:69:12:b4:0a",
+  "mac": "00:e2:69:12:b4:0a",
+  "first_seen": 1796216014518,
+  "last_seen": 1796292592295,
+  "addresses": [{"ip": "192.168.5.2", "first_seen": 1796216014518, "last_seen": 1796292592295}]
+}
+```
+
+Returns `device_not_found` for an unknown key.
+
+### list-filters
+
+Values seen in a time range, for the filters of `get-summary`:
+```
+api-cli ns.traffic list-filters --data '{"from": 1796284800000, "to": 1796288400000}'
+```
+
+Example:
+```json
+{
+  "devices": [{"key": "04:f0:ee:10:65:44", "mac": "04:f0:ee:10:65:44", "ip": "192.168.5.234"}],
+  "applications": ["netify.google", "netify.youtube"],
+  "protocols": ["DNS", "HTTP/S"],
+  "remotes": ["www.google.com"],
+  "interfaces": ["eth0", "eth4"]
+}
+```
+
+`remotes` holds the 200 remote hosts seen with the most devices, applications and interfaces.
+
 ## ns.dpireport
 
 Lightsquid-like reports based on netifyd data streams.

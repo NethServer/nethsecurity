@@ -1,0 +1,12 @@
+{
+    "format": "json",
+    "compressor": "none",
+    "sinks": {
+        "sink-ns-monitoring": {
+            "default": {
+                "enable": true,
+                "types": [ "stream-flows", "stream-stats" ]
+            }
+        }
+    }
+}

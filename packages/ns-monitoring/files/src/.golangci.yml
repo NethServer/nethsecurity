@@ -1,0 +1,40 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errchkjson
+    - errname
+    - errorlint
+    - gocritic
+    - gosec
+    - modernize
+    - nilerr
+    - noctx
+    - nolintlint
+    - revive
+    - sloglint
+    - unparam
+    - usestdlibvars
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    sloglint:
+      attr-only: true
+      no-global: default
+      context: scope
+      key-naming-case: snake
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

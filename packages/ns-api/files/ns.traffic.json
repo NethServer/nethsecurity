@@ -1,0 +1,13 @@
+{
+  "traffic-reader": {
+    "description": "Read traffic history",
+    "write": {},
+    "read": {
+      "ubus": {
+        "ns.traffic": [
+          "*"
+        ]
+      }
+    }
+  }
+}
