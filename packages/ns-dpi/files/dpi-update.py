@@ -107,7 +107,7 @@ if __name__ == "__main__":
         logger.warning(f"Failed to download categories: {e}")
         errors.append(str(e))
 
-    if updated:
+    if updated and subprocess.run(["/etc/init.d/netifyd", "running"], check=False, capture_output=True).returncode == 0:
         logger.debug("Reloading netifyd service")
         subprocess.run(
             ["/etc/init.d/netifyd", "reload"], check=True, capture_output=True

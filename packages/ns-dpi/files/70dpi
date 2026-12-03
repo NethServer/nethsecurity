@@ -15,4 +15,6 @@ if [ -d /rom/etc/netifyd ]; then
   cp /rom/etc/netifyd/{netify-categories.json,netify-apps.conf} /etc/netifyd/
 fi
 
-/etc/init.d/netifyd reload
+if /etc/init.d/netifyd running; then
+    /etc/init.d/netifyd reload
+fi

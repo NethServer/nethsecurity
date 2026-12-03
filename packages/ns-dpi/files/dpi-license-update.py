@@ -44,7 +44,7 @@ def save_license(content: str) -> None:
         logging.info("License updated")
         license_updated = True
 
-    if license_updated:
+    if license_updated and subprocess.run(["/etc/init.d/netifyd", "running"], check=False, capture_output=True).returncode == 0:
         logging.debug("Reloading netifyd service")
         subprocess.run(
             ["/etc/init.d/netifyd", "reload"], check=True, capture_output=True
