@@ -10,6 +10,9 @@ NOTIFY=/usr/lib/acme/notify
 # Needed by acme.sh
 export CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 export NO_TIMESTAMP=1
+# keep the per-request headers out of /etc, so they don't change the backup
+export HTTP_HEADER=/var/run/acme/http.header
+mkdir -p /var/run/acme
 
 link_certs() {
 	local main_domain
