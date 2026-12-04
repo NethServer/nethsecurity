@@ -164,6 +164,8 @@ GIN_MODE=debug  # (instead of release)
 | Push to `release` | `stable` | `<base>` |
 | PR branch | branch-named | `<base>-PR<pr_number>.<run>.<timestamp>.<hash>` |
 
+**Don't touch `PKG_VERSION` or `PKG_RELEASE` unless asked.** Feature and fix changes leave package versions as they are, bumps go in a dedicated release commit.
+
 **Package/Image release:**
 1. Bump `PKG_VERSION` or `PKG_RELEASE` in `packages/<name>/Makefile`.
 2. Merge the tested change to `release`.
