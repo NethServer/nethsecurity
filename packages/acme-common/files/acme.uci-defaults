@@ -1,4 +1,16 @@
 #!/bin/sh
+. /lib/functions.sh
+
+# drop placeholder emails written by the old default config and by ns-api
+handle_acme() {
+	case "$(uci_get acme "$1" account_email)" in
+	email@example.org|no-reply@nethsecurity.org) uci_remove acme "$1" account_email ;;
+	esac
+}
+
+config_load acme
+config_foreach handle_acme acme
+uci_commit acme
 
 grep -q '/etc/init.d/acme' /etc/crontabs/root 2>/dev/null && exit 0
 echo "0 0 * * * /etc/init.d/acme start" >>/etc/crontabs/root

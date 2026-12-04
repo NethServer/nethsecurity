@@ -95,7 +95,10 @@ get)
 	for d in $domains; do
 		set -- "$@" -d "$d"
 	done
-	set -- "$@" --keylength "$keylength" --accountemail "$account_email"
+	set -- "$@" --keylength "$keylength"
+	if [ "$account_email" ]; then
+		set -- "$@" --accountemail "$account_email"
+	fi
 
 	if [ "$acme_server" ]; then
 		set -- "$@" --server "$acme_server"

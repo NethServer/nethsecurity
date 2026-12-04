@@ -108,10 +108,6 @@ load_globals() {
 	section=$1
 
 	config_get account_email "$section" account_email
-	if [ -z "$account_email" ]; then
-		log err "account_email option is required"
-		exit 1
-	fi
 	export account_email
 
 	config_get state_dir "$section" state_dir

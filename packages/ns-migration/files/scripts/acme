@@ -16,11 +16,9 @@ if 'config' not in data:
 u.delete('acme', 'example')
 u.delete('acme', 'example_wildcard')
 
-mail = data.get('config').get('account_email', 'no-reply@nethsecurity.org')
-if not mail:
-    mail = 'no-reply@nethsecurity.org'
+mail = data.get('config').get('account_email')
 for section in u.get_all('acme'):
-    if u.get('acme', section) == 'acme':
+    if mail and u.get('acme', section) == 'acme':
         nsmigration.vprint("Setting acme mail")
         u.set('acme', section, 'account_email', mail)
 
