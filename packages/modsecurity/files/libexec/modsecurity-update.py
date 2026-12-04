@@ -25,8 +25,6 @@ CRS_DIR = "/etc/modsecurity/crs"
 CRS_VERSION_FILE = f"{CRS_DIR}/version"
 MAIN_CONF = "/etc/modsecurity/main.conf"
 NGINX_CONF = "/etc/nginx/conf.d/modsecurity.conf"
-NGINX_MODULE = "/etc/nginx/module.d/ngx_http_modsecurity.module"
-NGINX_ERROR_LOG = "syslog:server=unix:/dev/log,nohostname"
 ENGINES = ("On", "DetectionOnly", "Off")
 
 log = logging.getLogger("modsecurity-update")
@@ -94,12 +92,9 @@ def update_crs() -> bool:
     return True
 
 
-def set_lan_error_log(u: EUci, value: str) -> bool:
-    if u.get("nginx", "_lan", "error_log", default="") == value:
-        return False
-    u.set("nginx", "_lan", "error_log", value)
-    u.commit("nginx")
-    return True
+def nginx_has_pending_changes() -> bool:
+    result = subprocess.run(["uci", "changes", "nginx"], capture_output=True, text=True, check=True)
+    return result.stdout.strip() != ""
 
 
 def main():
@@ -123,20 +118,20 @@ def main():
         main_conf += f"Include {CRS_DIR}/crs-setup.conf\nInclude {CRS_DIR}/rules/*.conf\n"
     changed |= write_if_changed(MAIN_CONF, main_conf)
 
-    # the module is a separate package, without it the directives below break nginx
-    if enabled and os.path.exists(NGINX_MODULE):
-        # rule matches are logged at info: the rsyslog rule keeps them and drops the other nginx info lines
-        nginx_conf = f"modsecurity on;\nmodsecurity_rules_file {MAIN_CONF};\nerror_log {NGINX_ERROR_LOG} info;\n"
+    if enabled:
+        nginx_conf = f"modsecurity on;\nmodsecurity_rules_file {MAIN_CONF};\n"
         changed |= write_if_changed(NGINX_CONF, nginx_conf)
-        changed |= set_lan_error_log(u, f"{NGINX_ERROR_LOG} info")
-    else:
-        if os.path.exists(NGINX_CONF):
-            os.remove(NGINX_CONF)
-            changed = True
-        changed |= set_lan_error_log(u, NGINX_ERROR_LOG)
+    elif os.path.exists(NGINX_CONF):
+        os.remove(NGINX_CONF)
+        changed = True
 
-    if changed:
-        subprocess.run(["/etc/init.d/nginx", "reload"], check=True)
+    if not changed:
+        return
+    # reloading nginx now would also apply the changes still pending from the UI
+    if nginx_has_pending_changes():
+        log.warning("nginx has pending changes, configuration applied at the next run")
+        return
+    subprocess.run(["/etc/init.d/nginx", "reload"], check=True)
 
 
 if __name__ == "__main__":
