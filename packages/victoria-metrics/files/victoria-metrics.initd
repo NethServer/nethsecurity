@@ -15,10 +15,11 @@ PROG="/usr/bin/victoria-metrics"
 
 start_service() {
     config_load victoria-metrics
-    local storage_path retention_period http_listen_addr
+    local storage_path retention_period http_listen_addr flush_interval
     config_get storage_path main storage_path
     config_get retention_period main retention_period
     config_get http_listen_addr main http_listen_addr 127.0.0.1:8428
+    config_get flush_interval main flush_interval 1m
 
     # Detect if external storage is mounted
     local disk_mount
@@ -52,6 +53,7 @@ start_service() {
     procd_append_param command -storageDataPath="$storage_path"
     procd_append_param command -retentionPeriod="$retention_period"
     procd_append_param command -httpListenAddr="$http_listen_addr"
+    procd_append_param command -inmemoryDataFlushInterval="$flush_interval"
     procd_close_instance
 }
 

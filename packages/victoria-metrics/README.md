@@ -43,8 +43,9 @@ config victoriametrics 'main'
 - `http_listen_addr`: Address and port for the HTTP server
 
 **Optional options:**
-- `storage_path`: Where to store metrics data (default: `/var/lib/victoriametrics`, auto-detects `/mnt/data/victoriametrics` if available)
+- `storage_path`: Where to store metrics data (default: `/var/lib/victoria-metrics-data`, auto-detects `/mnt/data/victoria-metrics-data` if available)
 - `retention_period`: How long to keep metrics (`1d`, `7d`, `30d`, `1y`, etc.) (default: `7d`, auto-detects `1y` if not set)
+- `flush_interval`: How often in-memory data is saved to disk, minimum `1s` (default: `1m`). Data not yet saved is lost on power loss or crash
 
 ### Advanced: Extra vmalert Flags
 
