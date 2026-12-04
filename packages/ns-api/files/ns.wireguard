@@ -412,8 +412,9 @@ def __validate_peer_data(args):
         duplicate = True
     if duplicate:
         return utils.validation_error('reserved_ip', 'duplicate_ip', args['reserved_ip'])
-    # optional: new peers get a PSK, existing peers keep their current state
-    if 'pre_shared_key' in args and not isinstance(args['pre_shared_key'], bool):
+    if 'pre_shared_key' not in args:
+        return utils.validation_error('pre_shared_key', 'required')
+    if not isinstance(args['pre_shared_key'], bool):
         return utils.validation_error('pre_shared_key', 'invalid', args['pre_shared_key'])
     if 'route_all_traffic' not in args:
         return utils.validation_error('route_all_traffic', 'required')
@@ -465,8 +466,7 @@ def add_peer(args):
     e_uci.set('network', peer_section, f'wireguard_{args["instance"]}')
     e_uci.set('network', peer_section, 'disabled', not args['enabled'])
     e_uci.set('network', peer_section, 'ns_name', args['name'])
-    # the PSK is the post-quantum layer of WireGuard
-    if args.get('pre_shared_key', True):
+    if args['pre_shared_key']:
         psk = subprocess.run(["wg", "genpsk"], capture_output=True, text=True).stdout.strip()
         e_uci.set('network', peer_section, 'preshared_key', psk)
     e_uci.set('network', peer_section, 'ns_route_all_traffic', args['route_all_traffic'])
@@ -505,7 +505,7 @@ def edit_peer(args):
     e_uci.set('network', args['id'], 'disabled', not args['enabled'])
     e_uci.set('network', args['id'], 'ns_name', args['name'])
     pre_shared_key_set = e_uci.get('network', args['id'], 'preshared_key', dtype=str, default='') != ''
-    if pre_shared_key_set != args.get('pre_shared_key', pre_shared_key_set):
+    if pre_shared_key_set != args['pre_shared_key']:
         if args['pre_shared_key']:
             psk = subprocess.run(["wg", "genpsk"], capture_output=True, text=True).stdout.strip()
             e_uci.set('network', args['id'], 'preshared_key', psk)

@@ -9349,8 +9349,7 @@ Parameters:
 - `enabled`: `true` to enable the peer, `false` to disable it
 - `name`: the name of the peer
 - `reserved_ip`: the reserved IP address for the peer, it must be in the network of the instance and unique
-- `pre_shared_key`: `true` to generate a new preshared key for the peer, optional, defaults to `true`.
-  The preshared key is the post-quantum layer of WireGuard: set it to `false` only for peers that can't use one
+- `pre_shared_key`: `true` to generate a new preshared key for the peer
 - `route_all_traffic`: `true` to route all the traffic of the peer through the WireGuard tunnel, this will effectively ignore the local networks param
 - `local_networks`: the local networks that the peer will be able to access, this parameter is used during the client configuration creation
 - `remote_networks`: the networks that the peer will route through the WireGuard tunnel, this parameter is used during the client configuration creation
@@ -9366,11 +9365,7 @@ api-cli ns.wireguard add-peer --data '{"instance": "wg3", "id": "peerid", "enabl
 Parameters:
 - `id`: the id of the peer, it can be found in the `list-servers` output
 
-All other parameters are the same as in `add-peer`.
-When `pre_shared_key` is missing the peer keeps its current preshared key, or keeps having none.
-Setting it to `true` on a peer without one adds a key: the peer must import the new configuration,
-otherwise its handshake fails.
-`list-servers` returns `pre_shared_key: false` for peers without a preshared key.
+All other parameters are the same as in `add-peer`
 
 ### delete-peer
 
