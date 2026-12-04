@@ -2814,6 +2814,7 @@ Success response:
 If the subscription does not expire, `expiration` is set to `0`.
 `checked_at` is the timestamp of the last answer from the remote server, `0` if there's none.
 `stale` is `true` when the last check couldn't reach the remote server and the cached answer is returned.
+`system_url` links the system page on the portal: on my.nethesis.it by the system uuid, on my.nethserver.com by the server id.
 
 Error response:
 ```json
