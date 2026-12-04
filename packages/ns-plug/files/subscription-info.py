@@ -62,6 +62,7 @@ def fetch(u, timeout):
         state = "valid" if s.get("registered") and not s.get("suspended") else "invalid"
         data = {
             "id": s.get("system_key") or "",
+            "system_uuid": s.get("system_id") or "",
             "system_name": s.get("name") or "",
             "organization": organization,
             "subscription": {"valid_until": None, "subscription_plan": {"name": organization or "-"}},
