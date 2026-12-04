@@ -37,3 +37,4 @@ New VPNs get post-quantum defaults. Existing VPNs never change: both ends must c
 - OpenVPN: `tls_groups` `X25519MLKEM768 X25519 secp384r1`, TLS 1.3 minimum, RSA 4096 keys.
   Clients without ML-KEM fall back to `X25519`; clients without TLS 1.3 need `tls_version_min` `1.2` on the server.
 - OpenVPN static key (p2p): new servers are refused.
+- IPsec: `ecp384` plus optional `mlkem768` (`ke1_mlkem768-ke1_none`); peers without ML-KEM get `ecp384` only.
