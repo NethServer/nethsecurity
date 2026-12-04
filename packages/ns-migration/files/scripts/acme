@@ -25,7 +25,7 @@ for section in u.get_all('acme'):
 u.set('acme', 'ns_default', 'cert')
 u.set('acme', 'ns_default', 'enabled', '1')
 u.set('acme', 'ns_default', 'use_staging', '0')
-u.set('acme', 'ns_default', 'keylength', '2048')
+u.set('acme', 'ns_default', 'key_type', 'rsa4096')
 u.set('acme', 'ns_default', 'update_nginx', '1')
 nsmigration.vprint("Setting acme domains")
 u.set('acme', 'ns_default', 'domains', data['config']['domains'])

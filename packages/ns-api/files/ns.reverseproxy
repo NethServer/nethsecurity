@@ -338,7 +338,7 @@ elif cmd == 'call':
             e_uci.set('acme', data['name'], 'cert')
             e_uci.set('acme', data['name'], 'enabled', '1')
             e_uci.set('acme', data['name'], 'domains', data['domains'])
-            e_uci.set('acme', data['name'], 'key_type', 'rsa2048')
+            e_uci.set('acme', data['name'], 'key_type', 'rsa4096')
             e_uci.set('acme', data['name'], 'validation_method', data['validation_method'])
             if data['validation_method'] == 'dns':
                 e_uci.set('acme', data['name'], 'dns', f'dns_{data["dns_provider"]}')
