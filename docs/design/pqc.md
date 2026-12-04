@@ -29,3 +29,8 @@ Check what a server negotiates:
 openssl s_client -connect HOST:443 -tls1_3 </dev/null 2>&1 | grep 'Negotiated TLS1.3 group'
 ssh -v root@HOST true 2>&1 | grep 'kex: algorithm'
 ```
+
+## WireGuard
+
+WireGuard has no post-quantum handshake. A preshared key, mixed into the handshake, keeps recorded traffic safe.
+New peers get a preshared key by default; existing peers never change, the peer must import the new configuration.
