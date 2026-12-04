@@ -27,7 +27,7 @@ MAIN_CONF = "/etc/modsecurity/main.conf"
 NGINX_CONF = "/etc/nginx/conf.d/modsecurity.conf"
 ENGINES = ("On", "DetectionOnly", "Off")
 
-log = logging.getLogger("modsecurity-update")
+log = logging.getLogger("ns-waf-update")
 
 
 def get_session() -> Session:
@@ -99,9 +99,9 @@ def nginx_has_pending_changes() -> bool:
 
 def main():
     u = EUci()
-    enabled = u.get("modsecurity", "main", "enabled", dtype=bool, default=False)
-    engine = u.get("modsecurity", "main", "engine", default="DetectionOnly")
-    crs_enabled = u.get("modsecurity", "main", "crs_enabled", dtype=bool, default=True)
+    enabled = u.get("ns-waf", "main", "enabled", dtype=bool, default=False)
+    engine = u.get("ns-waf", "main", "engine", default="DetectionOnly")
+    crs_enabled = u.get("ns-waf", "main", "crs_enabled", dtype=bool, default=True)
     if engine not in ENGINES:
         log.error(f"Invalid engine '{engine}', expected one of {', '.join(ENGINES)}")
         raise SystemExit(1)
@@ -138,7 +138,7 @@ if __name__ == "__main__":
     logger = logging.getLogger()
     logger.setLevel(os.environ.get("LOGLEVEL", "INFO").upper())
     handler = logging.handlers.SysLogHandler("/dev/log", logging.handlers.SysLogHandler.LOG_DAEMON)
-    handler.ident = "modsecurity-update: "
+    handler.ident = "ns-waf-update: "
     logger.addHandler(handler)
     # retries are expected at boot, before DNS is up: log only the final failure
     logging.getLogger("urllib3").setLevel(logging.ERROR)
