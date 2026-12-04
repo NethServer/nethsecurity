@@ -23,13 +23,20 @@ PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
 
-define Package/modsecurity
+define Package/libmodsecurity
   SECTION:=libs
   CATEGORY:=Libraries
   TITLE:=ModSecurity v3 web application firewall library
   URL:=https://github.com/owasp-modsecurity/ModSecurity
-  DEPENDS:=+libstdcpp +libpcre2 +yajl +libxml2 +lmdb +libcurl +python3-requests +python3-uci
-  PROVIDES:=libmodsecurity
+  DEPENDS:=+libstdcpp +libpcre2 +yajl +libxml2 +lmdb +libcurl
+endef
+
+define Package/modsecurity
+  SECTION:=net
+  CATEGORY:=Network
+  TITLE:=ModSecurity v3 web application firewall for nginx
+  URL:=https://github.com/owasp-modsecurity/ModSecurity
+  DEPENDS:=+nginx-mod-modsecurity +python3-requests +python3-uci
 endef
 
 define Package/modsecurity/description
@@ -51,9 +58,9 @@ define Package/modsecurity/prerm
 if [ -z "$${IPKG_INSTROOT}" ]; then
   crontab -l | grep -v "/etc/init.d/modsecurity" | crontab -
   rm -f /etc/nginx/conf.d/modsecurity.conf
-  uci set nginx._lan.error_log='syslog:server=unix:/dev/log,nohostname'
-  uci commit nginx
-  /etc/init.d/nginx reload
+  if [ -z "$$(uci changes nginx)" ]; then
+    /etc/init.d/nginx reload
+  fi
 fi
 exit 0
 endef
@@ -82,9 +89,13 @@ define Package/modsecurity/conffiles
 /etc/modsecurity/modsecurity.conf
 endef
 
-define Package/modsecurity/install
-	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/libexec $(1)/etc/config $(1)/etc/init.d $(1)/etc/uci-defaults $(1)/etc/modsecurity $(1)/etc/rsyslog.d/rules.d
+define Package/libmodsecurity/install
+	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libmodsecurity.so.* $(1)/usr/lib/
+endef
+
+define Package/modsecurity/install
+	$(INSTALL_DIR) $(1)/usr/libexec $(1)/etc/config $(1)/etc/init.d $(1)/etc/uci-defaults $(1)/etc/modsecurity $(1)/etc/rsyslog.d/rules.d
 	$(INSTALL_BIN) ./files/libexec/modsecurity-update.py $(1)/usr/libexec/modsecurity-update
 	$(INSTALL_CONF) ./files/config/modsecurity $(1)/etc/config/modsecurity
 	$(INSTALL_BIN) ./files/init.d/modsecurity $(1)/etc/init.d/modsecurity
@@ -94,4 +105,5 @@ define Package/modsecurity/install
 	$(INSTALL_DATA) ./files/rsyslog/modsecurity.conf $(1)/etc/rsyslog.d/rules.d/modsecurity.conf
 endef
 
+$(eval $(call BuildPackage,libmodsecurity))
 $(eval $(call BuildPackage,modsecurity))
