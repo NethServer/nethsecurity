@@ -1162,7 +1162,7 @@ The optional `disable_dco` field set to `1` turns off data channel offload (DCO)
 The optional `tls_groups` field sets the TLS key exchange groups, as a list or as an `a:b:c` string.
 It defaults to `["X25519MLKEM768", "X25519", "secp384r1"]`: the hybrid post-quantum group first, classic groups as fallback.
 An empty or missing `tls_version_min` defaults to `1.3`.
-New certificates are RSA 3072 bit and new DH parameters are 3072 bit.
+New certificates are RSA 4096 bit and new DH parameters are 3072 bit.
 
 Response example:
 ```json
@@ -1498,8 +1498,8 @@ Response example:
 New instances get `tls_groups` set to `X25519MLKEM768 X25519 secp384r1`: the hybrid post-quantum group first, classic groups as fallback.
 They also get `tls_version_min` set to `1.3`; `set-configuration` can lower it.
 The client profile has no `tls-groups` line, so older clients still connect with a classic group.
-The CA, server and user certificates are RSA 3072 bit, the DH parameters 3072 bit.
-User certificates added later to an existing instance are RSA 3072 bit too, signed by the existing CA.
+The CA, server and user certificates are RSA 4096 bit, the DH parameters 3072 bit.
+User certificates added later to an existing instance are RSA 4096 bit too, signed by the existing CA.
 
 ### remove-instance
 

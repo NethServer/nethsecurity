@@ -37,7 +37,7 @@ both ends must change together, so an update never changes it and an edit change
 
 | VPN | New default | Fallback for old peers | Where |
 |---|---|---|---|
-| OpenVPN road warrior and tunnels | `tls_groups` `X25519MLKEM768 X25519 secp384r1`, `tls_version_min` `1.3`, RSA 3072 certificates, DH 3072 | Classic group with OpenSSL without ML-KEM; lower `tls_version_min` to `1.2` for clients without TLS 1.3 | `ns.ovpnrw`, `ns.ovpntunnel`, `ns-openvpn` PKI scripts |
+| OpenVPN road warrior and tunnels | `tls_groups` `X25519MLKEM768 X25519 secp384r1`, `tls_version_min` `1.3`, RSA 4096 certificates, DH 3072 | Classic group with OpenSSL without ML-KEM; lower `tls_version_min` to `1.2` for clients without TLS 1.3 | `ns.ovpnrw`, `ns.ovpntunnel`, `ns-openvpn` PKI scripts |
 | OpenVPN static key (p2p) | New servers refused (deprecated in 2.7, removed in 2.8); new p2p clients default to `AES-256-CBC` | Existing p2p tunnels keep working | `ns.ovpntunnel` |
 | WireGuard | Preshared key on every new peer | Peers without one keep working | `ns.wireguard` |
 
