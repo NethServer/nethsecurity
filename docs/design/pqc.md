@@ -15,9 +15,9 @@ so recorded traffic can't be decrypted later by a quantum computer.
 | dropbear | built-in | `mlkem768x25519-sha256`, `sntrup761x25519-sha512` | `config/dropbear.conf` |
 | apk | OpenSSL (`apk-openssl`) | `X25519MLKEM768` | `config/tls-backend.conf` |
 | uclient-fetch, uhttpd, ddns | OpenSSL (`libustream-openssl`) | `X25519MLKEM768` | `config/tls-backend.conf` |
+| msmtp | OpenSSL (`msmtp-openssl`) | `X25519MLKEM768` | `config/msmtp.conf`, `patches/feeds/packages/100-msmtp-openssl.patch` |
 
 mbedTLS 3.6 and GnuTLS (without leancrypto) have no ML-KEM, so no program should be built against them.
-msmtp still uses GnuTLS, so alert mail has no post-quantum key exchange yet.
 Programs that set their own TLS groups (OpenVPN `tls-groups`, IPsec proposals) are configured at runtime, see [VPNs](#vpns).
 
 dropbear also uses 4096-bit RSA for new host keys and offers `hmac-sha2-512`.
