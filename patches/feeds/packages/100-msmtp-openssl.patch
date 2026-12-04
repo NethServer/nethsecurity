@@ -1,0 +1,57 @@
+--- a/mail/msmtp/Makefile
++++ b/mail/msmtp/Makefile
+@@ -49,6 +49,7 @@
+   TITLE+= (with SSL support)
+   VARIANT:=ssl
+   DEFAULT_VARIANT:=1
++  CONFLICTS:=msmtp-nossl msmtp-openssl
+ endef
+ 
+ define Package/msmtp/conffiles
+@@ -60,6 +61,20 @@
+  This package is built with SSL support.
+ endef
+ 
++define Package/msmtp-openssl
++$(call Package/msmtp/Default)
++  DEPENDS+= +libopenssl +ca-bundle
++  TITLE+= (with OpenSSL support)
++  VARIANT:=openssl
++  CONFLICTS:=msmtp-nossl
++  PROVIDES:=msmtp
++endef
++
++define Package/msmtp-openssl/description
++$(call Package/msmtp/Default/description)
++ This package is built with OpenSSL support.
++endef
++
+ define Package/msmtp-nossl
+ $(call Package/msmtp/Default)
+   TITLE+= (without SSL support)
+@@ -109,6 +124,8 @@
+ 
+ ifeq ($(BUILD_VARIANT),ssl)
+ 	CONFIGURE_ARGS += --with-tls=gnutls
++else ifeq ($(BUILD_VARIANT),openssl)
++	CONFIGURE_ARGS += --with-tls=openssl
+ else
+ 	CONFIGURE_ARGS += --without-tls
+ endif
+@@ -125,6 +142,8 @@
+ 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/lib
+ endef
+ 
++Package/msmtp-openssl/conffiles = $(Package/msmtp/conffiles)
++Package/msmtp-openssl/install = $(Package/msmtp/install)
+ Package/msmtp-nossl/conffiles = $(Package/msmtp/conffiles)
+ Package/msmtp-nossl/install = $(Package/msmtp/install)
+ 
+@@ -135,6 +154,7 @@
+ endef
+ 
+ $(eval $(call BuildPackage,msmtp))
++$(eval $(call BuildPackage,msmtp-openssl))
+ $(eval $(call BuildPackage,msmtp-nossl))
+ $(eval $(call BuildPackage,msmtp-queue))
+ $(eval $(call BuildPackage,msmtp-mta))
