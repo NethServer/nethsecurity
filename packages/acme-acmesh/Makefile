@@ -30,6 +30,7 @@ define Package/acme-acmesh
   URL:=https://acme.sh
   PKGARCH:=all
   PROVIDES:=@acme
+  CONFLICTS:=uacme
   DEFAULT_VARIANT:=1
 endef
 
@@ -52,7 +53,7 @@ endef
 define Package/acme-acmesh-dnsapi
   SECTION:=net
   CATEGORY:=Network
-  DEPENDS:=+acme-acmesh
+  DEPENDS:=+acme
   TITLE:=DNS API integration for ACME (Letsencrypt) client
   PKGARCH:=all
 endef
