@@ -20,7 +20,7 @@ define Package/ns-waf
   CATEGORY:=NethSecurity
   TITLE:=ModSecurity web application firewall for nginx
   URL:=https://github.com/NethServer/nethsecurity/
-  DEPENDS:=+nginx-mod-modsecurity +python3-requests +python3-uci
+  DEPENDS:=+nginx-mod-modsecurity +python3-requests +python3-uci +python3-nethsec
   PKGARCH:=all
 endef
 
@@ -67,6 +67,9 @@ define Package/ns-waf/install
 	$(INSTALL_BIN) ./files/uci-defaults/99-ns-waf $(1)/etc/uci-defaults/99-ns-waf
 	$(INSTALL_CONF) ./files/modsecurity/modsecurity.conf $(1)/etc/modsecurity/modsecurity.conf
 	$(INSTALL_DATA) ./files/rsyslog/ns-waf.conf $(1)/etc/rsyslog.d/rules.d/ns-waf.conf
+	$(INSTALL_DIR) $(1)/usr/libexec/rpcd $(1)/usr/share/rpcd/acl.d
+	$(INSTALL_BIN) ./files/rpcd/ns.waf $(1)/usr/libexec/rpcd/ns.waf
+	$(INSTALL_DATA) ./files/rpcd/ns.waf.json $(1)/usr/share/rpcd/acl.d/ns.waf.json
 endef
 
 $(eval $(call BuildPackage,ns-waf))

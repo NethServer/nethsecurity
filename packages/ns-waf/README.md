@@ -13,11 +13,10 @@ ModSecurity v3 WAF for the nginx shipped with NethSecurity. Install `ns-waf`, it
 - `/etc/config/ns-waf` drives the configuration:
   ```
   config main 'main'
-  	option enabled '1'
   	option engine 'DetectionOnly'
-  	option crs_enabled '1'
   ```
-  `enabled` turns the WAF on for every nginx server, `engine` is the `SecRuleEngine` value (`On`, `DetectionOnly` or `Off`), `crs_enabled` loads the [OWASP CRS](https://coreruleset.org). The default is passive: matches are logged as warnings and nothing gets blocked.
+  `engine` is the `SecRuleEngine` value, `On` or `DetectionOnly`. The default is passive: matches are logged as warnings and nothing gets blocked.
+- The [OWASP CRS](https://coreruleset.org) is loaded in nginx with the WAF off by default: only reverse proxies with `option modsecurity 'on'` on their UCI section are checked. The firewall UI and API never go through the WAF. There's no global on/off, the WAF runs where a reverse proxy turns it on.
 - `/etc/init.d/ns-waf` runs `/usr/libexec/ns-waf-update` at boot, on install and after `uci commit ns-waf`. It downloads the latest CRS release when a new one is out, writes `/etc/modsecurity/main.conf` and `/etc/nginx/conf.d/modsecurity.conf`, and reloads nginx when something changed.
 - A cron job checks for a new CRS release twice a day. The rules aren't part of the backup, after a sysupgrade they're downloaded again at boot.
 - Rule matches, blocking or not, go to the JSON audit log in `/var/log/modsec_audit.log`, one line per transaction. Blocks are also logged by nginx at `error`, and the rsyslog rule moves them under the `modsecurity` app.
@@ -35,7 +34,6 @@ ModSecurity v3 WAF for the nginx shipped with NethSecurity. Install `ns-waf`, it
 - Decide how to handle the audit log: rotation or size cap, and getting it into syslog (rsyslog is built with `imfile`).
 - Check that `uci changes nginx` sees the changes pending from the UI. ns-api scripts stage them in the default `/tmp/.uci` save dir, but changes staged through rpcd's `uci` ubus object live in a per-session save dir and would be missed.
 - Check that `/etc/init.d/ns-waf start` from cron runs the update again: procd doesn't restart an instance whose configuration didn't change, and ns-dpi relies on the same pattern.
-- `SecRequestBodyLimit` caps request bodies at about 13 MB and rejects anything bigger, which breaks the image upload from the UI. Fine for most applications, but we'll need to figure out how to handle bigger uploads.
-- CRS blocks the UI dashboard: the uptime chart queries `/api/metrics/query_range` with a PromQL expression that scores 8, over the threshold of 5.
+- `SecRequestBodyLimit` caps request bodies at about 13 MB and rejects anything bigger. Fine for most applications, but we'll need to figure out how to handle bigger uploads on proxied applications.
 - Verify the GPG signature of the downloaded release.
 - Test the new rules with `nginx -t` before the reload and roll back to the previous copy if they fail, a broken rule set stops nginx, UI included, at the next restart.
