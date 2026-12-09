@@ -1,0 +1,13 @@
+{
+  "waf-manager": {
+    "description": "Manage the web application firewall",
+    "write": {},
+    "read": {
+      "ubus": {
+        "ns.waf": [
+          "*"
+        ]
+      }
+    }
+  }
+}
