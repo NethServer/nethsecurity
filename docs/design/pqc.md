@@ -18,6 +18,11 @@ so recorded traffic can't be decrypted later by a quantum computer.
 | msmtp | OpenSSL (`msmtp-openssl`) | `X25519MLKEM768` | `config/msmtp.conf`, `patches/feeds/packages/100-msmtp-openssl.patch` |
 
 mbedTLS 3.6 and GnuTLS (without leancrypto) have no ML-KEM, so no program should be built against them.
+
+msmtp's OpenSSL backend is discouraged upstream and unchanged since 2020: it sends no SNI and checks the certificate name with its own code.
+GnuTLS 3.8.8+ has `X25519MLKEM768` only when built `--with-leancrypto`, and the feed doesn't ship leancrypto.
+When it does, rebuild GnuTLS with it and move back to the GnuTLS `msmtp` (openwrt/packages#31672).
+
 Programs that set their own TLS groups (OpenVPN `tls-groups`, IPsec proposals) are configured at runtime, see [VPNs](#vpns).
 
 dropbear also uses 4096-bit RSA for new host keys and offers `hmac-sha2-512`.
