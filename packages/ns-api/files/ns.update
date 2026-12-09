@@ -14,6 +14,7 @@ import time
 import subprocess
 import semver
 import requests
+from euci import EUci
 from nethsec import utils, users
 from urllib.parse import urlparse
 
