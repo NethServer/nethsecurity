@@ -25,7 +25,7 @@ CRS_DIR = "/etc/modsecurity/crs"
 CRS_VERSION_FILE = f"{CRS_DIR}/version"
 MAIN_CONF = "/etc/modsecurity/main.conf"
 NGINX_CONF = "/etc/nginx/conf.d/modsecurity.conf"
-ENGINES = ("On", "DetectionOnly", "Off")
+ENGINES = ("On", "DetectionOnly")
 
 log = logging.getLogger("ns-waf-update")
 
@@ -99,31 +99,27 @@ def nginx_has_pending_changes() -> bool:
 
 def main():
     u = EUci()
-    enabled = u.get("ns-waf", "main", "enabled", dtype=bool, default=False)
     engine = u.get("ns-waf", "main", "engine", default="DetectionOnly")
-    crs_enabled = u.get("ns-waf", "main", "crs_enabled", dtype=bool, default=True)
     if engine not in ENGINES:
         log.error(f"Invalid engine '{engine}', expected one of {', '.join(ENGINES)}")
         raise SystemExit(1)
 
+    # TODO: download the CRS only when a reverse proxy has the WAF on, once the profile config is defined
     changed = False
-    if enabled and crs_enabled:
-        try:
-            changed = update_crs()
-        except (requests.RequestException, OSError, tarfile.TarError, KeyError, ValueError) as e:
-            log.error(f"CRS update failed: {e}")
+    try:
+        changed = update_crs()
+    except (requests.RequestException, OSError, tarfile.TarError, KeyError, ValueError) as e:
+        log.error(f"CRS update failed: {e}")
 
     main_conf = f"Include /etc/modsecurity/modsecurity.conf\nSecRuleEngine {engine}\n"
-    if crs_enabled and os.path.isdir(f"{CRS_DIR}/rules"):
+    if os.path.isdir(f"{CRS_DIR}/rules"):
         main_conf += f"Include {CRS_DIR}/crs-setup.conf\nInclude {CRS_DIR}/rules/*.conf\n"
     changed |= write_if_changed(MAIN_CONF, main_conf)
 
-    if enabled:
-        nginx_conf = f"modsecurity on;\nmodsecurity_rules_file {MAIN_CONF};\n"
-        changed |= write_if_changed(NGINX_CONF, nginx_conf)
-    elif os.path.exists(NGINX_CONF):
-        os.remove(NGINX_CONF)
-        changed = True
+    # rules are loaded once here, only the reverse proxies turn the WAF on: the UI and API stay out of it
+    # TODO: write the snippet only when a reverse proxy has the WAF on, the CRS costs memory in every nginx process
+    nginx_conf = f"modsecurity off;\nmodsecurity_rules_file {MAIN_CONF};\n"
+    changed |= write_if_changed(NGINX_CONF, nginx_conf)
 
     if not changed:
         return
