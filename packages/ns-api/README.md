@@ -1274,6 +1274,7 @@ Response example:
   "RemoteHost": "192.168.122.49",
   "Digest": "",
   "Cipher": "",
+  "TlsVersionMin": "1.3",
   "Topology": "subnet",
   "Protocol": "tcp-client",
   "RemoteNetworks": "192.168.5.0/24",
