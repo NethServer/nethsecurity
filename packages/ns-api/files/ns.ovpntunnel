@@ -361,6 +361,7 @@ def export_client(name):
         "RemoteHost": ",".join(u.get("openvpn", name, "ns_public_ip", list=True, dtype=str, default=[])),
         "Digest": u.get("openvpn", name, "auth", default=""),
         "Cipher": u.get("openvpn", name, "cipher", default=""),
+        "TlsVersionMin": u.get("openvpn", name, "tls_version_min", default=""),
         "Topology": u.get("openvpn", name, "topology", default=""),
         "Protocol": proto,
         "TunMtu": u.get("openvpn", name, "tun_mtu", default="1500"),
