@@ -1141,6 +1141,8 @@ confirm_exit() {
 change_password() {
 	clear
 	if passwd; then
+		uci set ns-wizard.config.password_changed=1
+		uci commit ns-wizard
 		whiptail --title "Success" --msgbox "Root password changed." 10 70
 	else
 		whiptail --title "Error" --msgbox "Root password not changed." 10 70
