@@ -34,7 +34,10 @@ def set_config(config):
     Always set default account configuration
     '''
     # remove ubus injected field
-    del(config['ubus_rpc_session'])
+    try:
+        del(config['ubus_rpc_session'])
+    except:
+        pass
     try:
         with open(conf_file, 'w') as fp:
             for k in config:
