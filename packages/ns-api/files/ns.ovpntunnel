@@ -205,6 +205,7 @@ def import_client(tunnel):
     # set tun_mtu and mss_fix to default values if not provided by client config
     u.set("openvpn", iname, 'tun_mtu', tunnel.get('TunMtu', '') or '1500')
     u.set("openvpn", iname, 'mssfix', tunnel.get('Mssfix', '') or '1450')
+    u.set("openvpn", iname, 'disable_dco', '0')
 
     u.save('openvpn')
     

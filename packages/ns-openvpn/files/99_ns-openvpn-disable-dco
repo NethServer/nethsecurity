@@ -1,0 +1,20 @@
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-2.0-only
+#
+
+# Instances created before DCO was available have no disable_dco option: keep them off DCO
+ns_instances=$(uci show openvpn 2>/dev/null | grep '=openvpn$' | grep -o 'ns_[^.=]*' | sort -u)
+
+for name in $ns_instances; do
+    # skip instances using a custom config file
+    [ -n "$(uci -q get openvpn."${name}".config)" ] && continue
+
+    if [ -z "$(uci -q get openvpn."${name}".disable_dco)" ]; then
+        uci set openvpn."${name}".disable_dco='1'
+    fi
+done
+
+uci commit openvpn
+
+exit 0
