@@ -1,0 +1,35 @@
+extends: capitalization
+message: "'%s' should be in sentence case."
+level: warning
+scope: heading
+match: $sentence
+exceptions:
+  - API
+  - APIs
+  - CI
+  - DNS
+  - DoH
+  - DPI
+  - FlashStart
+  - GitHub
+  - IPv4
+  - IPv6
+  - Linux
+  - IPsec
+  - LuCI
+  - MultiWAN
+  - My Nethesis
+  - NAT
+  - NethSecurity
+  - NethServer
+  - OpenVPN
+  - OpenWrt
+  - PPPoE
+  - SIP
+  - SSH
+  - Threat Shield
+  - TLS
+  - UCI
+  - VPN
+  - VPNs
+  - WireGuard
