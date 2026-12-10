@@ -7,6 +7,10 @@ config:
   default: true
   # one sentence per line, lines can't be capped
   MD013: false
+  # Makefiles need tabs
+  MD010:
+    ignore_code_languages:
+      - makefile
   MD003:
     style: atx
   MD004:

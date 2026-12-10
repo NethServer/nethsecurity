@@ -41,9 +41,16 @@ Later builds of the same version upload only the packages: the published image n
 
 ## Release packages
 
-1. Bump `PKG_VERSION` or `PKG_RELEASE` in the Makefile of each package, in a release commit.
+1. List the packages that changed since the last release, with their versions and commits:
+
+   ```shell
+   git fetch origin
+   tools/release-changes.py origin/release origin/main
+   ```
+
+2. Bump `PKG_VERSION` or `PKG_RELEASE` of each changed package in a release commit, following the [version rules](../guidelines/packages.md#versions).
    Feature and fix commits leave versions alone.
-2. Move the change to `staging`, then to `release`.
+3. Move the change to `staging`, then to `release`.
 
 The packages are published for the current image version.
 Changes that work only with a new image get the `needs image` label and wait for the next image.
