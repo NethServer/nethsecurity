@@ -146,6 +146,7 @@ define Package/ns-api/install
 	$(INSTALL_DATA) ./files/ns.ssh.json $(1)/usr/share/rpcd/acl.d/
 	$(INSTALL_BIN) ./files/schedule-system-update $(1)/usr/libexec/ns-api/
 	$(INSTALL_BIN) ./files/schedule-automatic-updates $(1)/usr/libexec/ns-api/
+	$(INSTALL_BIN) ./files/automatic-system-update.py $(1)/usr/libexec/ns-api/automatic-system-update
 	$(INSTALL_BIN) ./files/ns.reverseproxy $(1)/usr/libexec/rpcd/
 	$(INSTALL_DATA) ./files/ns.reverseproxy.json $(1)/usr/share/rpcd/acl.d/
 	$(INSTALL_BIN) ./files/ns.devices $(1)/usr/libexec/rpcd/
@@ -207,6 +208,7 @@ define Package/ns-api/install
 	$(INSTALL_BIN) ./files/post-commit/restart-wireguard.py $(1)/usr/libexec/ns-api/post-commit
 	$(INSTALL_BIN) ./files/post-commit/clear-user-tokens.py $(1)/usr/libexec/ns-api/post-commit
 	$(INSTALL_BIN) ./files/post-commit/update-address-groups.py $(1)/usr/libexec/ns-api/post-commit
+	$(INSTALL_BIN) ./files/post-commit/sync-automatic-system-update.py $(1)/usr/libexec/ns-api/post-commit
 	$(INSTALL_BIN) ./files/pre-commit/clean-network.py $(1)/usr/libexec/ns-api/pre-commit
 	$(INSTALL_BIN) ./files/remove-pppoe-keepalive $(1)/usr/share/ns-api
 	$(INSTALL_DIR) $(1)/etc/uci-defaults

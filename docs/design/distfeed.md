@@ -84,6 +84,37 @@ distfeed-setup
 ```
 You can now refresh the update page, and the new repository channel will be used.
 
+### Automatic image updates
+
+Automatic image updates are configured with `ns.update set-automatic-system-updates` and stored in
+`ns-api.automatic_system_update`:
+
+```
+config automatic_system_update 'automatic_system_update'
+	option enabled '1'
+	list day '0'
+	list day '6'
+	option hour '3'
+	option random_delay '30'
+```
+
+`random_delay` is `15`, `30` or `45` minutes: the check starts at a random time within it, after `hour`,
+so the window always ends within the start hour.
+
+Days use the cron numbering, `0` is Sunday and `6` Saturday: busybox crond doesn't accept `7` as Sunday
+and turns it into every day. After `ns.commit`, the `sync-automatic-system-update.py` post-commit hook writes this cron job,
+or removes it when automatic updates are disabled:
+
+```
+0 3 * * 0,6 sleep $(( RANDOM % 1800 )); /usr/libexec/ns-api/automatic-system-update
+```
+
+At the scheduled time, `automatic-system-update` exits without changes if automatic updates are disabled, if high availability is configured
+(`keepalived.primary` or `keepalived.backup`), if another update is running, or if `latest_release` is not newer
+than the installed version (semver comparison). Otherwise it runs `ns-upgrade`, which installs the latest image and reboots.
+If the update fails, `ns-plug` is started again. Every step is logged with the `automatic-system-update` tag.
+The crontab is kept on upgrade (`/lib/upgrade/keep.d/busybox`), so the schedule survives the image update.
+
 ### Force updates on a subscription machine
 
 A machine with a valid subscription receives updates from the subscription channel.

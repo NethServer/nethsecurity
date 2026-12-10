@@ -18,6 +18,9 @@ from euci import EUci
 from nethsec import utils, users
 from urllib.parse import urlparse
 
+# allowed random delays of automatic system updates, in minutes
+AUTOMATIC_SYSTEM_UPDATE_DELAYS = (15, 30, 45)
+
 # Utilities
 
 def last_package_check():
@@ -193,6 +196,73 @@ def set_automatic_updates(status):
     except:
         return utils.generic_error("set_automatic_updates_failed")
 
+def ha_enabled(u):
+    # same check as ns.ha status: the node is primary or backup of a cluster
+    try:
+        sections = u.get_all("keepalived")
+    except Exception:
+        return False
+    return "primary" in sections or "backup" in sections
+
+def get_timezone(u):
+    for section in utils.get_all_by_type(u, "system", "system").values():
+        return section.get("zonename", "UTC")
+    return "UTC"
+
+def get_automatic_system_updates():
+    u = EUci()
+    section = "automatic_system_update"
+    return {
+        "enabled": u.get("ns-api", section, "enabled", dtype=bool, default=False),
+        "days": sorted(int(d) for d in u.get("ns-api", section, "day", list=True, default=[])),
+        "hour": u.get("ns-api", section, "hour", dtype=int, default=3),
+        "random_delay": u.get("ns-api", section, "random_delay", dtype=int, default=30),
+        "timezone": get_timezone(u),
+        "ha_enabled": ha_enabled(u),
+    }
+
+def set_automatic_system_updates(args):
+    u = EUci()
+    enabled = args.get("enabled")
+    days = args.get("days")
+    hour = args.get("hour")
+    random_delay = args.get("random_delay")
+
+    if not isinstance(enabled, bool):
+        return utils.validation_error("enabled", "required", enabled)
+    if enabled and ha_enabled(u):
+        return utils.generic_error("ha_enabled")
+    if days is not None:
+        if not isinstance(days, list) or any(type(d) is not int or d < 0 or d > 6 for d in days):
+            return utils.validation_error("days", "invalid_days", days)
+        if len(set(days)) != len(days):
+            return utils.validation_error("days", "duplicated_days", days)
+    if enabled and not days:
+        return utils.validation_error("days", "required", days)
+    if hour is not None and (type(hour) is not int or hour < 0 or hour > 23):
+        return utils.validation_error("hour", "invalid_hour", hour)
+    if enabled and hour is None:
+        return utils.validation_error("hour", "required", hour)
+    if random_delay is not None and (type(random_delay) is not int or random_delay not in AUTOMATIC_SYSTEM_UPDATE_DELAYS):
+        return utils.validation_error("random_delay", "invalid_random_delay", random_delay)
+    if enabled and random_delay is None:
+        return utils.validation_error("random_delay", "required", random_delay)
+
+    section = "automatic_system_update"
+    u.set("ns-api", section, section)
+    u.set("ns-api", section, "enabled", "1" if enabled else "0")
+    # values not given are kept as they are, for a later activation
+    if days:
+        u.set("ns-api", section, "day", [str(d) for d in sorted(days)])
+    elif days is not None and u.get("ns-api", section, "day", list=True, default=[]):
+        u.delete("ns-api", section, "day")
+    if hour is not None:
+        u.set("ns-api", section, "hour", str(hour))
+    if random_delay is not None:
+        u.set("ns-api", section, "random_delay", str(random_delay))
+    u.save("ns-api")
+    return {"result": "success"}
+
 cmd = sys.argv[1]
 
 if cmd == "list":
@@ -210,7 +280,9 @@ if cmd == "list":
                 "install-uploaded-image": {
                     "image": "uploaded-xxxx"
                 },
-                "set-automatic-updates": {"enable": True}
+                "set-automatic-updates": {"enable": True},
+                "get-automatic-system-updates": {},
+                "set-automatic-system-updates": {"enabled": True, "days": [6, 0], "hour": 3, "random_delay": 30}
             }
         )
     )
@@ -241,6 +313,11 @@ elif cmd == "call":
             pass
     elif action == "update-system":
         ret = update_system()
+    elif action == "get-automatic-system-updates":
+        ret = get_automatic_system_updates()
+    elif action == "set-automatic-system-updates":
+        args = json.loads(sys.stdin.read())
+        ret = set_automatic_system_updates(args)
     elif action == "install-uploaded-image":
         if not users.caller_is_superuser(EUci()):
             ret = utils.generic_error("forbidden")
