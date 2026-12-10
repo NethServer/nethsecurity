@@ -25,6 +25,7 @@ exceptions:
   - OpenVPN
   - OpenWrt
   - PPPoE
+  - Python
   - SIP
   - SSH
   - Threat Shield
