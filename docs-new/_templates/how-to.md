@@ -22,10 +22,6 @@ Leave this section out when there is nothing.
 
 2. Next action.
 
-## Check it works
-
-The command to run and the output to expect.
-
 ## Undo
 
 How to revert the change.

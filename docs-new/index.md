@@ -4,13 +4,18 @@ title: Home
 
 # NethSecurity developer docs
 
-NethSecurity is a firewall built on [OpenWrt](https://openwrt.org/), successor of the [NethServer 7 firewall](https://docs.nethserver.org/en/v7/firewall.html).
-These pages are for people who build, change and release it.
-To install and use NethSecurity, see the [administrator manual](https://docs.nethsecurity.org/en/latest).
+NethSecurity is a firewall distribution built on [OpenWrt](https://openwrt.org/), developed in the [NethServer/nethsecurity](https://github.com/NethServer/nethsecurity) repository.
+These docs are for developers who know Linux and Git but not OpenWrt or NethSecurity, and want to understand how the system fits together, build an image, add or change a feature and release it.
+To install and use NethSecurity, see the [administrator manual](https://docs.nethsecurity.org/en/latest/).
 
-- [Concepts](concepts/): how the system works and why.
-- [How-to](how-to/): step-by-step tasks.
-- [Reference](reference/): options, formats and values.
-- [Process](process/): development and release flow.
+The docs have these sections:
 
-Pages marked as administrator tasks run on a live unit rather than in the build.
+- Development workflow: from a clone of the repository to a release.
+- Coding guidelines: rules for Python, shell scripts, packages, APIs and docs.
+- Architecture: the whole system on one page.
+- Backend: how each subsystem works and how a package plugs into it.
+- Frontend: the web interface and how it talks to the API.
+- Components: parts used across the system, like authentication and package repositories.
+- Reference: API methods, build variables and other values to look up.
+- Examples: a sample package built step by step.
+- How-tos: single tasks, including a few administrator tasks run on a unit.

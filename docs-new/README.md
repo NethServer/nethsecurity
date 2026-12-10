@@ -56,28 +56,3 @@ vale .
 
 `.markdownlint-cli2.yaml` checks the markdown structure.
 `.vale.ini` and `.vale/styles/NethSecurity/` check the wording.
-
-## Migration from `docs/`
-
-| Old page | New page | Notes |
-| --- | --- | --- |
-| `index.md` | `index.md` | |
-| `quickstart.md` | dropped | Download, install and access already live in the manual. Console `setup` and the LuCI warnings move to `concepts/conventions.md`. |
-| `design/index.md` | `concepts/architecture.md`, `concepts/conventions.md` | Goals and design go to architecture, zones, UCI options and commit hooks go to conventions. |
-| `design/api.md` | `concepts/api.md`, `how-to/call-an-api.md`, `how-to/add-an-api.md` | |
-| `design/admin_users.md` | `concepts/admin-users.md` | |
-| `design/distfeed.md` | `concepts/repositories.md`, `how-to/change-repository.md` | Channel and apk overrides are admin tasks. |
-| `design/pqc.md` | `concepts/post-quantum.md` | |
-| `design/templates_database.md` | `reference/templates-database.md` | |
-| `design/license_headers.md` | `reference/license-headers.md` | |
-| `design/python3-nethsec-apidocs.md` | `reference/python3-nethsec.md` | |
-| `design/nat_helpers.md` | `how-to/nat-helpers.md` | Admin. |
-| `design/watchdog.md` | `how-to/watchdog.md` | Admin. |
-| `design/doh.md` | `how-to/dns-over-https.md` | Admin. |
-| `design/pppoe.md` | `how-to/pppoe-test-server.md` | |
-| `design/dnsdist.md` | dropped | Only says dnsdist was removed in 8.6. |
-| `build/index.md` | `how-to/build-locally.md`, `how-to/configure-the-image.md`, `how-to/patch-upstream.md`, `how-to/sign-packages.md`, `how-to/set-up-a-runner.md`, `reference/build-variables.md`, `reference/versioning.md`, `process/release-an-image.md` | Release steps merge with `development_process.md`. |
-| `development_process.md` | `process/development.md`, `process/release-an-image.md`, `process/release-packages.md` | |
-| `README.md` | not migrated yet | Docs tooling comes later. |
-
-`concepts/architecture.md` also takes the build pipeline, web stack and logging summary that today live only in `AGENTS.md`.
