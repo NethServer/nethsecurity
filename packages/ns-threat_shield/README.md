@@ -156,8 +156,8 @@ fail2ban-client unban 203.0.113.7
 
 ### Custom jails
 
-Add the jail in `/etc/fail2ban/jail.d/` and its filter in `/etc/fail2ban/filter.d/`; do not edit
-`90-ns-threat_shield.local`, it is generated. Custom jails default to `maxretry = 3` and `findtime = 10m`,
+Add the jail in `/etc/fail2ban/jail.d/` and its filter in `/etc/fail2ban/filter.d/`, e.g. `/etc/fail2ban/filter.d/custom-app.local`;
+do not edit `90-ns-threat_shield.local`, it is generated. Custom jails default to `maxretry = 3` and `findtime = 10m`,
 and run only while at least one NethSecurity jail is enabled.
 Example `/etc/fail2ban/jail.d/50-custom.local`:
 ```
@@ -168,6 +168,7 @@ action = %(ns_banaction)s
          ns-insights[scenario=custom/app-bruteforce]
 ```
 Without `action` the jail bans the same way but does not report to Insights. Apply with `fail2ban-client reload`.
+Only `*.local` files in `/etc/fail2ban/`, `jail.d/`, `filter.d/` and `action.d/` are kept on upgrade and in backups.
 
 ## ts-dns
 

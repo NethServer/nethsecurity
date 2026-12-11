@@ -85,6 +85,8 @@ define Package/ns-threat_shield/install
 	$(INSTALL_DATA) ./files/fail2ban/filter.d/ns-ssh.conf $(1)/etc/fail2ban/filter.d/
 	$(INSTALL_DATA) ./files/fail2ban/filter.d/ns-webui.conf $(1)/etc/fail2ban/filter.d/
 	$(INSTALL_DATA) ./files/fail2ban/jail.d/10-ns-threat_shield.conf $(1)/etc/fail2ban/jail.d/
+	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
+	$(INSTALL_CONF) ./files/fail2ban.keep $(1)/lib/upgrade/keep.d/ns-threat_shield
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/block
 	$(INSTALL_BIN) ./files/30-fail2ban $(1)/etc/hotplug.d/block/
 	gzip -9n $(1)/usr/share/threat_shield/nethesis-dns.sources
