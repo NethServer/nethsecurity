@@ -10,32 +10,116 @@ ModSecurity v3 WAF for the nginx shipped with NethSecurity. Install `ns-waf`, it
 
 ## What it does
 
-- `/etc/config/ns-waf` drives the configuration:
+- The WAF is set per reverse proxy through profiles in `/etc/config/ns-waf`. A proxy without a profile isn't checked, and the firewall UI and API never go through the WAF:
   ```
-  config main 'main'
-  	option engine 'DetectionOnly'
+  config profile 'wordpress'
+  	option engine 'On'
+  	option paranoia_level '2'
+
+  config exclusion
+  	option profile 'wordpress'
+  	option rule '942100'
+  	option target 'ARGS:id'
   ```
-  `engine` is the `SecRuleEngine` value, `On` or `DetectionOnly`. The default is passive: matches are logged as warnings and nothing gets blocked. There's no API yet, change it from the shell:
-  ```
-  uci set ns-waf.main.engine='On'
-  uci commit ns-waf
-  ```
-- The [OWASP CRS](https://coreruleset.org) is loaded in nginx with the WAF off by default: only reverse proxies with `option modsecurity 'on'` on their UCI section are checked. The firewall UI and API never go through the WAF. There's no global on/off, the WAF runs where a reverse proxy turns it on.
-- `/etc/init.d/ns-waf` runs `/usr/libexec/ns-waf-update` at boot, on install and after `uci commit ns-waf`. It downloads the latest CRS release when a new one is out, writes `/etc/modsecurity/main.conf` and `/etc/nginx/conf.d/modsecurity.conf`, and reloads nginx when something changed.
+  - `profile`: the section name is the profile name, letters, digits and `_` only. `engine` is `On` (blocks) or `DetectionOnly` (only logs, the default). `paranoia_level` is the CRS paranoia level, `1` (default) to `4`. `list plugin` is reserved for CRS plugins, not handled yet.
+  - `exclusion`: tunes a CRS rule for a profile. Without `target` the rule is off for the profile, with `target` (a collection with an optional key, like `ARGS:id` or `REQUEST_COOKIES:session`) the rule ignores only that.
+  - The profile goes on the reverse proxy `location` in `/etc/config/nginx` as `option uci_waf_profile`, see [Usage](#usage).
+- The [OWASP CRS](https://coreruleset.org) is loaded once at http level, only when at least one location has a profile: every extra copy costs about 34 MB in each nginx process. `nginx-proxy-gen` turns `uci_waf_profile` into `modsecurity on` and a `SecWebAppId` for the location, and `main.conf` has one rule per profile matching that `WEBAPPID` before the CRS rules: it sets the engine and paranoia level and removes the excluded rules and targets. Locations with an unknown profile only log.
+- `/etc/init.d/ns-waf` runs `/usr/libexec/ns-waf-update` at boot, on install and on every `ns-waf` or `nginx` config reload. It downloads the latest CRS release when a new one is out and a profile is in use, writes `/etc/modsecurity/main.conf` and `/etc/nginx/conf.d/modsecurity.conf`, and reloads nginx when something changed.
 - A cron job checks for a new CRS release twice a day. The rules aren't part of the backup, after a sysupgrade they're downloaded again at boot.
-- Rule matches, blocking or not, go to the JSON audit log in `/var/log/modsec_audit.log`, one line per transaction. Blocks are also logged by nginx at `error`, and the rsyslog rule moves them under the `modsecurity` app.
+- Rule matches go straight to syslog under the `modsecurity` app, one line per matched rule with its ID, message, matched data, URI and a `unique_id` shared by the lines of the same request. ModSecurity logs matches through the nginx error log at `info` and blocks at `error`: `nginx-proxy-gen` sets an `info` error log on WAF locations, and the rsyslog rule renames the app, raises matches to `warning` and drops nginx's own `info` lines. From syslog they reach `/var/log/messages`, VictoriaLogs and any forwarder. The ModSecurity audit log is off.
 - With `engine 'On'`: 403 when the CRS anomaly score is exceeded, 400 when a request body can't be parsed.
+- Invalid profiles and exclusions are skipped and logged by `ns-waf-update`.
+
+## Usage
+
+There's no API or UI yet, everything is done from the shell of the firewall.
+
+### When to use it
+
+Put a profile on reverse proxies that publish a web application to untrusted clients, usually from the WAN: a CMS, a webmail, a portal, anything with forms or a login page. It's not worth it, and it's the most likely to break, on:
+
+- proxies reachable only from trusted networks
+- APIs and sync clients that send unusual payloads (WebDAV, CalDAV, binary uploads): they tend to trip the protocol rules
+- applications uploading more than about 13 MB in a single request, see the `SecRequestBodyLimit` TODO below
+
+Every application needs its own tuning, so give each one its own profile even when the settings start out the same. Exclusions are per profile: tuning one application doesn't open holes in another.
+
+### Create a profile
+
+Start with `DetectionOnly` and paranoia level 1, matches are logged and nothing gets blocked:
+```
+uci set ns-waf.nextcloud=profile
+uci set ns-waf.nextcloud.engine='DetectionOnly'
+uci set ns-waf.nextcloud.paranoia_level='1'
+uci commit ns-waf
+reload_config
+```
+
+### Attach it to a reverse proxy
+
+Find the `location` of the reverse proxy. Path proxies have `uci_server '_lan'`, domain proxies have the `/` location of their own server:
+```
+uci show nginx | grep -E "=location|\.location=|uci_server=|uci_description="
+```
+
+Set the profile on it and apply:
+```
+uci set nginx.<location>.uci_waf_profile='nextcloud'
+uci commit nginx
+reload_config
+```
+
+To check it's on, the location in `/etc/nginx/conf.d/<server>.proxy` now has `modsecurity on` and `SecWebAppId nextcloud`. To take the WAF off the proxy, `uci delete nginx.<location>.uci_waf_profile`, then commit and `reload_config` again.
+
+### Tune it
+
+Use the application for a while, covering the usual operations (login, upload, settings), then look at what matched, counted by URI and rule:
+```
+grep ' modsecurity: Warning' /var/log/messages | sed -E 's/.*\[id "([0-9]+)"\].*\[msg "([^"]*)"\].*\[data "([^"]*)"\].*\[uri "([^"]*)"\].*/\4\t\1\t\2\t\3/' | sort | uniq -c | sort -rn
+```
+
+Each line is a count, the URI, the rule ID, its message and what it matched, e.g.:
+```
+3 /index.php	942100	SQL Injection Attack Detected via libinjection	Matched Data: s&1c found within ARGS:id: 1'--
+```
+
+The same from the Logs page of the UI or VictoriaLogs:
+```
+app_name:modsecurity "Warning." | extract '[id "<id>"]' | extract '[uri "<uri>"]' | stats by (uri, id) count() hits | sort by (hits desc)
+```
+
+Rules `949110` and `959100` are the anomaly score totals, not something to exclude. For a false positive, exclude the rule only on the field it matched, the `ARGS:id` after "found within":
+```
+uci add ns-waf exclusion
+uci set ns-waf.@exclusion[-1].profile='nextcloud'
+uci set ns-waf.@exclusion[-1].rule='942100'
+uci set ns-waf.@exclusion[-1].target='ARGS:id'
+uci commit ns-waf
+reload_config
+```
+
+Leave `target` out only when the rule is wrong for the whole application, it turns the rule off for every request of the profile.
+
+### Start blocking
+
+Once the logs stay quiet for normal use, switch the profile to blocking:
+```
+uci set ns-waf.nextcloud.engine='On'
+uci commit ns-waf
+reload_config
+```
+
+Raise `paranoia_level` only after that, one step at a time: every level adds rules and false positives, so go back to `DetectionOnly` and tune again before blocking.
 
 ## Limitations
 
-- When the `nginx` UCI config has pending changes, `ns-waf-update` writes its files but doesn't reload nginx, since that would also apply the pending changes. The new configuration goes live at the next run (cron, boot or `uci commit ns-waf`) once the changes are committed or reverted, or at any nginx reload in the meantime. Same on package removal.
-- The audit log isn't rotated nor sent to syslog, and `/var/log` is in RAM.
-- The rules are downloaded from GitHub, without network access at the first start CRS stays off until a run succeeds.
-- The rsyslog rule is picked up only after rsyslog restarts, nothing restarts it on install.
+- When the `nginx` UCI config has pending changes, `ns-waf-update` writes its files but doesn't reload nginx, since that would also apply the pending changes. The new configuration goes live at the next run (cron, boot or a config reload) once the changes are committed or reverted, or at any nginx reload in the meantime. Same on package removal.
+- The `data` of a match holds the value that matched, so a login form tripping a rule can put a password in the logs, and from there on remote syslog servers.
+- A scanner hitting a WAF location writes several lines per request to syslog.
 
 ## TODO
 
-- Decide how to handle the audit log: rotation or size cap, and getting it into syslog (rsyslog is built with `imfile`).
 - Check that `uci changes nginx` sees the changes pending from the UI. ns-api scripts stage them in the default `/tmp/.uci` save dir, but changes staged through rpcd's `uci` ubus object live in a per-session save dir and would be missed.
 - Check that `/etc/init.d/ns-waf start` from cron runs the update again: procd doesn't restart an instance whose configuration didn't change, and ns-dpi relies on the same pattern.
 - `SecRequestBodyLimit` caps request bodies at about 13 MB and rejects anything bigger. Fine for most applications, but we'll need to figure out how to handle bigger uploads on proxied applications.

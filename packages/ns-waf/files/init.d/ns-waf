@@ -23,5 +23,6 @@ reload_service()
 }
 
 service_triggers() {
-    procd_add_reload_trigger "ns-waf"
+    # nginx holds the uci_waf_profile of each reverse proxy
+    procd_add_reload_trigger "ns-waf" "nginx"
 }

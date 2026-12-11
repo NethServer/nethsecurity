@@ -10,10 +10,13 @@ This script generates location entries for nginx, find more info in the README.m
 """
 
 import os
+import re
 import subprocess
 from glob import glob
 
 from euci import EUci
+
+MODSECURITY_MODULE = '/etc/nginx/module.d/ngx_http_modsecurity.module'
 
 u = EUci()
 
@@ -23,10 +26,19 @@ def write_locations(locations, fpath):
         for location in locations:
             path = location.pop('location')
             desc = location.pop('uci_description', '')
+            waf_profile = location.pop('uci_waf_profile', '')
             if desc:
                 fp.write('# %s\n' % desc)
             fp.write('location %s {\n' % path)
+            # rules are loaded by ns-waf, the profile is picked by its SecWebAppId
+            if os.path.exists(MODSECURITY_MODULE) and re.fullmatch(r'\w+', waf_profile):
+                fp.write('  modsecurity on;\n')
+                fp.write("  modsecurity_rules 'SecWebAppId %s';\n" % waf_profile)
+                # ModSecurity logs every rule match at info, blocks only at error
+                fp.write('  error_log syslog:server=unix:/dev/log,nohostname info;\n')
             for o in location:
+                if o.startswith('uci_'):
+                    continue
                 # check if option is an array
                 if hasattr(location[o], '__len__') and (not isinstance(location[o], str)):
                     for i in location[o]:

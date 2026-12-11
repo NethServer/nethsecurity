@@ -10,6 +10,7 @@
 import logging
 import logging.handlers
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -26,6 +27,11 @@ CRS_VERSION_FILE = f"{CRS_DIR}/version"
 MAIN_CONF = "/etc/modsecurity/main.conf"
 NGINX_CONF = "/etc/nginx/conf.d/modsecurity.conf"
 ENGINES = ("On", "DetectionOnly")
+# local rule IDs, CRS uses 900000 and up, modsecurity.conf 200000 and up
+PROFILE_RULE_ID = 10000
+RULE_ID = re.compile(r"\d+")
+# a collection with an optional key, e.g. ARGS:id or REQUEST_COOKIES:session
+TARGET = re.compile(r"[A-Z_]+(:[\w.-]+)?")
 
 log = logging.getLogger("ns-waf-update")
 
@@ -97,29 +103,67 @@ def nginx_has_pending_changes() -> bool:
     return result.stdout.strip() != ""
 
 
+def profile_rules(u: EUci) -> str:
+    """One rule per profile, matched on the SecWebAppId that nginx-proxy-gen sets on each reverse proxy location"""
+    actions = {}
+    for name in u.get_all("ns-waf"):
+        if u.get("ns-waf", name) != "profile":
+            continue
+        engine = u.get("ns-waf", name, "engine", default="DetectionOnly")
+        paranoia_level = u.get("ns-waf", name, "paranoia_level", default="1")
+        if engine not in ENGINES or paranoia_level not in ("1", "2", "3", "4"):
+            log.error(f"Profile '{name}' skipped: invalid engine '{engine}' or paranoia_level '{paranoia_level}'")
+            continue
+        actions[name] = [f"ctl:ruleEngine={engine}", f"setvar:tx.blocking_paranoia_level={paranoia_level}"]
+
+    for section in u.get_all("ns-waf"):
+        if u.get("ns-waf", section) != "exclusion":
+            continue
+        profile = u.get("ns-waf", section, "profile", default="")
+        rule = u.get("ns-waf", section, "rule", default="")
+        target = u.get("ns-waf", section, "target", default="")
+        if profile not in actions or not RULE_ID.fullmatch(rule) or (target and not TARGET.fullmatch(target)):
+            log.error(f"Exclusion '{section}' skipped: unknown profile '{profile}' or invalid rule '{rule}' or target '{target}'")
+            continue
+        actions[profile].append(f"ctl:ruleRemoveTargetById={rule};{target}" if target else f"ctl:ruleRemoveById={rule}")
+
+    rules = ""
+    for rule_id, (name, profile_actions) in enumerate(actions.items(), start=PROFILE_RULE_ID):
+        rules += f'SecRule WEBAPPID "@streq {name}" "id:{rule_id},phase:1,pass,nolog,{",".join(profile_actions)}"\n'
+    return rules
+
+
+def waf_in_use(u: EUci) -> bool:
+    return any(
+        u.get("nginx", section) == "location" and u.get("nginx", section, "uci_waf_profile", default="")
+        for section in u.get_all("nginx")
+    )
+
+
 def main():
     u = EUci()
-    engine = u.get("ns-waf", "main", "engine", default="DetectionOnly")
-    if engine not in ENGINES:
-        log.error(f"Invalid engine '{engine}', expected one of {', '.join(ENGINES)}")
-        raise SystemExit(1)
-
-    # TODO: download the CRS only when a reverse proxy has the WAF on, once the profile config is defined
     changed = False
-    try:
-        changed = update_crs()
-    except (requests.RequestException, OSError, tarfile.TarError, KeyError, ValueError) as e:
-        log.error(f"CRS update failed: {e}")
+    if not waf_in_use(u):
+        # the CRS costs memory in every nginx process: load it only when a reverse proxy uses a profile
+        if os.path.exists(NGINX_CONF):
+            os.remove(NGINX_CONF)
+            changed = True
+    else:
+        try:
+            changed = update_crs()
+        except (requests.RequestException, OSError, tarfile.TarError, KeyError, ValueError) as e:
+            log.error(f"CRS update failed: {e}")
 
-    main_conf = f"Include /etc/modsecurity/modsecurity.conf\nSecRuleEngine {engine}\n"
-    if os.path.isdir(f"{CRS_DIR}/rules"):
-        main_conf += f"Include {CRS_DIR}/crs-setup.conf\nInclude {CRS_DIR}/rules/*.conf\n"
-    changed |= write_if_changed(MAIN_CONF, main_conf)
+        # locations without a known profile only log
+        main_conf = "Include /etc/modsecurity/modsecurity.conf\nSecRuleEngine DetectionOnly\n"
+        if os.path.isdir(f"{CRS_DIR}/rules"):
+            # profile rules go before the CRS, its initialization keeps the paranoia level they set
+            main_conf += f"Include {CRS_DIR}/crs-setup.conf\n{profile_rules(u)}Include {CRS_DIR}/rules/*.conf\n"
+        changed |= write_if_changed(MAIN_CONF, main_conf)
 
-    # rules are loaded once here, only the reverse proxies turn the WAF on: the UI and API stay out of it
-    # TODO: write the snippet only when a reverse proxy has the WAF on, the CRS costs memory in every nginx process
-    nginx_conf = f"modsecurity off;\nmodsecurity_rules_file {MAIN_CONF};\n"
-    changed |= write_if_changed(NGINX_CONF, nginx_conf)
+        # rules are loaded once here, only the reverse proxies turn the WAF on: the UI and API stay out of it
+        nginx_conf = f"modsecurity off;\nmodsecurity_rules_file {MAIN_CONF};\n"
+        changed |= write_if_changed(NGINX_CONF, nginx_conf)
 
     if not changed:
         return
