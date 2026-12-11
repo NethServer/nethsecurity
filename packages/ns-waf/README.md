@@ -15,7 +15,11 @@ ModSecurity v3 WAF for the nginx shipped with NethSecurity. Install `ns-waf`, it
   config main 'main'
   	option engine 'DetectionOnly'
   ```
-  `engine` is the `SecRuleEngine` value, `On` or `DetectionOnly`. The default is passive: matches are logged as warnings and nothing gets blocked.
+  `engine` is the `SecRuleEngine` value, `On` or `DetectionOnly`. The default is passive: matches are logged as warnings and nothing gets blocked. There's no API yet, change it from the shell:
+  ```
+  uci set ns-waf.main.engine='On'
+  uci commit ns-waf
+  ```
 - The [OWASP CRS](https://coreruleset.org) is loaded in nginx with the WAF off by default: only reverse proxies with `option modsecurity 'on'` on their UCI section are checked. The firewall UI and API never go through the WAF. There's no global on/off, the WAF runs where a reverse proxy turns it on.
 - `/etc/init.d/ns-waf` runs `/usr/libexec/ns-waf-update` at boot, on install and after `uci commit ns-waf`. It downloads the latest CRS release when a new one is out, writes `/etc/modsecurity/main.conf` and `/etc/nginx/conf.d/modsecurity.conf`, and reloads nginx when something changed.
 - A cron job checks for a new CRS release twice a day. The rules aren't part of the backup, after a sysupgrade they're downloaded again at boot.

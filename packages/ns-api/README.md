@@ -9212,40 +9212,6 @@ Response example:
 }
 ```
 
-## ns.waf
-
-Manage the web application firewall. Installed with the `ns-waf` package.
-
-### get-settings
-
-Get the WAF settings:
-```
-api-cli ns.waf get-settings
-```
-
-Response example:
-```json
-{
-  "engine": "DetectionOnly"
-}
-```
-
-`engine` is the ModSecurity `SecRuleEngine`: `On` blocks, `DetectionOnly` only logs. It applies to the reverse proxies with the WAF on, the firewall UI and API are never checked.
-
-### set-settings
-
-Set the WAF settings:
-```
-api-cli ns.waf set-settings --data '{"engine": "On"}'
-```
-
-Response example:
-```json
-{"message": "success"}
-```
-
-Validation errors: `invalid_engine` for `engine`.
-
 ## ns.wireguard
 
 Configure WireGuard VPN in site-to-site mode.
