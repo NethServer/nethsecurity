@@ -8,7 +8,7 @@
 #
 # Automatic system (image) updates, executed by cron at the scheduled time:
 # install the latest image only when it is newer than the installed one.
-# The cron job is written by the sync-automatic-system-update.py post-commit hook.
+# The cron job is written by ns.update set-automatic-system-updates, and commented when they are disabled.
 #
 
 import subprocess
@@ -60,9 +60,6 @@ def upgrade_in_progress():
 
 def main():
     u = EUci()
-    if not u.get("ns-api", "automatic_system_update", "enabled", dtype=bool, default=False):
-        log(syslog.LOG_INFO, "Automatic system update is disabled, nothing to do")
-        return 0
     if ha_enabled(u):
         log(syslog.LOG_WARNING, "High availability is enabled, skipping automatic system update")
         return 0

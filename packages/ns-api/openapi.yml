@@ -1062,8 +1062,8 @@ paths:
     post:
       summary: Configure automatic system (image) updates
       description: |
-        Save the configuration in `ns-api.automatic_system_update` without committing it.
-        After `ns.commit`, a post-commit hook writes or removes the cron job.
+        Apply the schedule immediately, without `ns.commit`: it is saved as a cron job,
+        commented when automatic system updates are disabled.
       operationId: ns.update.set-automatic-system-updates
       tags:
         - update

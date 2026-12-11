@@ -8,6 +8,7 @@
 # Manage packages and system updates
 
 import os
+import re
 import sys
 import json
 import time
@@ -20,6 +21,12 @@ from urllib.parse import urlparse
 
 # allowed random delays of automatic system updates, in minutes
 AUTOMATIC_SYSTEM_UPDATE_DELAYS = (15, 30, 45)
+AUTOMATIC_SYSTEM_UPDATE_SCRIPT = "/usr/libexec/ns-api/automatic-system-update"
+# cron job of automatic system updates, commented when they are disabled
+AUTOMATIC_SYSTEM_UPDATE_JOB = re.compile(
+    r"^(#\s*)?0 (\d+) \* \* ([0-6](?:,[0-6])*) sleep \$\(\( RANDOM % (\d+) \)\); "
+    + re.escape(AUTOMATIC_SYSTEM_UPDATE_SCRIPT) + "$"
+)
 
 # Utilities
 
@@ -209,17 +216,35 @@ def get_timezone(u):
         return section.get("zonename", "UTC")
     return "UTC"
 
+def read_automatic_system_update_job():
+    # return the other crontab lines and the schedule of automatic system updates, None if there is none:
+    # when automatic system updates are disabled, the job is kept commented to remember the schedule
+    crontab = subprocess.run(["crontab", "-l"], check=True, capture_output=True, text=True)
+    lines = []
+    schedule = None
+    for line in crontab.stdout.splitlines():
+        if AUTOMATIC_SYSTEM_UPDATE_SCRIPT not in line:
+            lines.append(line)
+            continue
+        match = AUTOMATIC_SYSTEM_UPDATE_JOB.match(line)
+        if match:
+            schedule = {
+                "enabled": not match.group(1),
+                "days": sorted({int(d) for d in match.group(3).split(",")}),
+                "hour": int(match.group(2)),
+                "random_delay": int(match.group(4)) // 60,
+            }
+    return lines, schedule
+
 def get_automatic_system_updates():
     u = EUci()
-    section = "automatic_system_update"
-    return {
-        "enabled": u.get("ns-api", section, "enabled", dtype=bool, default=False),
-        "days": sorted(int(d) for d in u.get("ns-api", section, "day", list=True, default=[])),
-        "hour": u.get("ns-api", section, "hour", dtype=int, default=3),
-        "random_delay": u.get("ns-api", section, "random_delay", dtype=int, default=30),
-        "timezone": get_timezone(u),
-        "ha_enabled": ha_enabled(u),
-    }
+    try:
+        _, schedule = read_automatic_system_update_job()
+    except Exception:
+        return utils.generic_error("get_automatic_system_updates_failed")
+    if schedule is None:
+        schedule = {"enabled": False, "days": [], "hour": 3, "random_delay": 30}
+    return {**schedule, "timezone": get_timezone(u), "ha_enabled": ha_enabled(u)}
 
 def set_automatic_system_updates(args):
     u = EUci()
@@ -248,19 +273,21 @@ def set_automatic_system_updates(args):
     if enabled and random_delay is None:
         return utils.validation_error("random_delay", "required", random_delay)
 
-    section = "automatic_system_update"
-    u.set("ns-api", section, section)
-    u.set("ns-api", section, "enabled", "1" if enabled else "0")
-    # values not given are kept as they are, for a later activation
-    if days:
-        u.set("ns-api", section, "day", [str(d) for d in sorted(days)])
-    elif days is not None and u.get("ns-api", section, "day", list=True, default=[]):
-        u.delete("ns-api", section, "day")
-    if hour is not None:
-        u.set("ns-api", section, "hour", str(hour))
-    if random_delay is not None:
-        u.set("ns-api", section, "random_delay", str(random_delay))
-    u.save("ns-api")
+    try:
+        # stop before writing if the crontab can't be read: writing anyway would drop the other jobs
+        lines, schedule = read_automatic_system_update_job()
+        # values not given are kept as they are, for a later activation
+        schedule = schedule or {"days": [], "hour": 3, "random_delay": 30}
+        days = schedule["days"] if days is None else sorted(days)
+        hour = schedule["hour"] if hour is None else hour
+        random_delay = schedule["random_delay"] if random_delay is None else random_delay
+        if days:
+            job = (f"0 {hour} * * {','.join(str(d) for d in days)} "
+                   f"sleep $(( RANDOM % {random_delay * 60} )); {AUTOMATIC_SYSTEM_UPDATE_SCRIPT}")
+            lines.append(job if enabled else f"# {job}")
+        subprocess.run(["crontab", "-"], input="".join(f"{line}\n" for line in lines), text=True, check=True)
+    except Exception:
+        return utils.generic_error("set_automatic_system_updates_failed")
     return {"result": "success"}
 
 cmd = sys.argv[1]

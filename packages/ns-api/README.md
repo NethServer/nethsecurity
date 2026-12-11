@@ -5119,14 +5119,14 @@ Response example:
 - `timezone`: firewall timezone (`system.@system[0].zonename`)
 - `ha_enabled`: `true` if the unit is a node of a high availability cluster: automatic system updates can't be enabled
 
-When no configuration has been saved yet, the method returns `enabled: false`, no days, `hour: 3` and `random_delay: 30`.
+When automatic system updates have never been configured, the method returns `enabled: false`, no days, `hour: 3` and `random_delay: 30`.
 
 ### set-automatic-system-updates
 
 Configure automatic system (image) updates. On the chosen days and hour, after a random delay, the unit checks
 if a newer image is available and, if so, installs it and reboots.
-The configuration is saved in `ns-api.automatic_system_update`: after `ns.commit`, the `sync-automatic-system-update.py`
-post-commit hook writes or removes the cron job that runs `/usr/libexec/ns-api/automatic-system-update`.
+The schedule is applied immediately, without `ns.commit`: it is saved as the cron job that runs
+`/usr/libexec/ns-api/automatic-system-update`, commented when automatic system updates are disabled.
 ```
 api-cli ns.update set-automatic-system-updates --data '{"enabled": true, "days": [0, 6], "hour": 3, "random_delay": 30}'
 ```
@@ -5137,7 +5137,8 @@ Parameters:
 - `hour`: integer from `0` to `23`, required when `enabled` is `true`
 - `random_delay`: one of `15`, `30`, `45` minutes, required when `enabled` is `true`
 
-When `enabled` is `false`, the other values are optional and saved as they are, so they are kept for a later activation.
+When `enabled` is `false`, the other values are optional: values not given are kept as they are, for a later activation.
+With `enabled` set to `false` and `days` set to `[]`, the cron job is removed.
 
 Response example:
 ```json
@@ -5151,6 +5152,9 @@ If high availability is configured, enabling automatic system updates returns:
 ```json
 {"error": "ha_enabled"}
 ```
+
+If the crontab can't be read or written, the methods return `{"error": "get_automatic_system_updates_failed"}` or
+`{"error": "set_automatic_system_updates_failed"}`: the crontab is not changed.
 
 ## ns.ssh
 
