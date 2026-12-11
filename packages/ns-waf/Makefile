@@ -42,7 +42,7 @@ endef
 define Package/ns-waf/prerm
 #!/bin/sh
 if [ -z "$${IPKG_INSTROOT}" ]; then
-  crontab -l | grep -v "/etc/init.d/ns-waf" | crontab -
+  crontab -l | grep -v "/usr/libexec/ns-waf-update" | crontab -
   rm -f /etc/nginx/conf.d/modsecurity.conf
   if [ -z "$$(uci changes nginx)" ]; then
     /etc/init.d/nginx reload

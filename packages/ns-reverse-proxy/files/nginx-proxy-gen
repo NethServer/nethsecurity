@@ -33,8 +33,7 @@ def write_locations(locations, fpath):
             # rules are loaded by ns-waf, the profile is picked by its SecWebAppId
             if os.path.exists(MODSECURITY_MODULE) and re.fullmatch(r'\w+', waf_profile):
                 fp.write('  modsecurity on;\n')
-                fp.write("  modsecurity_rules 'SecWebAppId %s';\n" % waf_profile)
-                # ModSecurity logs every rule match at info, blocks only at error
+                fp.write("  modsecurity_rules 'SecWebAppId %s';\n" % waf_profile)                # ModSecurity logs every rule match at info, blocks only at error
                 fp.write('  error_log syslog:server=unix:/dev/log,nohostname info;\n')
             for o in location:
                 if o.startswith('uci_'):
