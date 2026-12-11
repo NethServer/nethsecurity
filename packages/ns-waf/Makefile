@@ -34,6 +34,7 @@ define Package/ns-waf/postinst
 #!/bin/sh
 if [ -z "$${IPKG_INSTROOT}" ]; then
   /etc/init.d/cron restart
+  /etc/init.d/rsyslog restart
 fi
 exit 0
 endef
