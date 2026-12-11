@@ -12,22 +12,35 @@ ModSecurity v3 WAF for the nginx shipped with NethSecurity. Install `ns-waf`, it
 
 - The WAF is set per reverse proxy through profiles in `/etc/config/ns-waf`. A proxy without a profile isn't checked, and the firewall UI and API never go through the WAF:
   ```
+  config crs 'crs'
+  	option version 'latest'
+
+  config plugin 'wordpress'
+  	option name 'wordpress-rule-exclusions'
+  	option repo 'coreruleset/wordpress-rule-exclusions-plugin'
+  	option version 'latest'
+
   config profile 'wordpress'
   	option engine 'On'
   	option paranoia_level '2'
+  	list plugin 'wordpress'
 
   config exclusion
   	option profile 'wordpress'
   	option rule '942100'
   	option target 'ARGS:id'
   ```
-  - `profile`: the section name is the profile name, letters, digits and `_` only. `engine` is `On` (blocks) or `DetectionOnly` (only logs, the default). `paranoia_level` is the CRS paranoia level, `1` (default) to `4`. `list plugin` is reserved for CRS plugins, not handled yet.
+  - `crs`: the CRS used by every profile. `version` is `latest` (default), `lts` (the newest release of the [LTS line](https://github.com/coreruleset/coreruleset/blob/main/SECURITY.md)) or an exact version like `4.25.1`.
+  - `plugin`: a [CRS plugin](https://github.com/coreruleset/plugin-registry) from GitHub. `name` is the plugin name as in its files and `-plugin_enabled` variable, `repo` its GitHub repository, `version` is `latest` (default, the latest release) or a tag like `v1.2.0`. Plugins needing Lua (`antivirus`, `body-decompress`, `fake-bot`) are skipped, libmodsecurity is built without it.
+  - `profile`: the section name is the profile name, letters, digits and `_` only. `engine` is `On` (blocks) or `DetectionOnly` (only logs, the default). `paranoia_level` is the CRS paranoia level, `1` (default) to `4`. `list plugin` names the `plugin` sections the profile uses.
   - `exclusion`: tunes a CRS rule for a profile. Without `target` the rule is off for the profile, with `target` (a collection with an optional key, like `ARGS:id` or `REQUEST_COOKIES:session`) the rule ignores only that.
   - The profile goes on the reverse proxy `location` in `/etc/config/nginx` as `option uci_waf_profile`, see [Usage](#usage).
-- The [OWASP CRS](https://coreruleset.org) is loaded once at http level, only when at least one location has a profile: every extra copy costs about 34 MB in each nginx process. `nginx-proxy-gen` turns `uci_waf_profile` into `modsecurity on` and a `SecWebAppId` for the location, and `main.conf` has one rule per profile matching that `WEBAPPID` before the CRS rules: it sets the engine and paranoia level and removes the excluded rules and targets. Locations with an unknown profile only log.
-- `/etc/init.d/ns-waf` runs `/usr/libexec/ns-waf-update` at boot, on install and on every `ns-waf` or `nginx` config reload. It downloads the latest CRS release when a new one is out and a profile is in use, writes `/etc/modsecurity/main.conf` and `/etc/nginx/conf.d/modsecurity.conf`, and reloads nginx when something changed.
-- A cron job checks for a new CRS release twice a day. The rules aren't part of the backup, after a sysupgrade they're downloaded again at boot.
-- Rule matches go straight to syslog under the `modsecurity` app, one line per matched rule with its ID, message, matched data, URI and a `unique_id` shared by the lines of the same request. ModSecurity logs matches through the nginx error log at `info` and blocks at `error`: `nginx-proxy-gen` sets an `info` error log on WAF locations, and the rsyslog rule renames the app, raises matches to `warning` and drops nginx's own `info` lines. From syslog they reach `/var/log/messages`, VictoriaLogs and any forwarder. The ModSecurity audit log is off.
+- The [OWASP CRS](https://coreruleset.org) is loaded once at http level, only when at least one location has a profile: every extra copy costs about 34 MB in each nginx process. `nginx-proxy-gen` turns `uci_waf_profile` into `modsecurity on` and a `SecWebAppId` for the location, and `main.conf` has one rule per profile matching that `WEBAPPID` before the CRS rules: it sets the engine and paranoia level, turns on the profile's plugins and removes the excluded rules and targets. Locations with an unknown profile only log, without plugins.
+- Plugins used by any profile are loaded once in the same rule set, each in its own rule ID range, in the CRS plugin order (`-config`, `-before`, CRS rules, `-after`). They start off and each profile turns on its own through `tx.<name>-plugin_enabled`. Two CRS versions can't run side by side: nginx refuses the duplicated rule IDs.
+- `/etc/init.d/ns-waf` runs `/usr/libexec/ns-waf-update` at boot, on install and on every `ns-waf` or `nginx` config reload. When a profile is in use it downloads the CRS and plugin versions asked for into `/etc/modsecurity/crs/<tag>/` and `/etc/modsecurity/plugins/<name>/<tag>/`, writes `/etc/modsecurity/main.conf` and `/etc/nginx/conf.d/modsecurity.conf`, and reloads nginx when something changed.
+- Every new configuration is tested with `nginx -t` first: if it fails the previous one is restored and the error logged. The versions in use and the previous ones are kept on disk, the rest removed. When a download fails the version in use stays.
+- A cron job checks for new `latest` and `lts` releases twice a day. The rules aren't part of the backup, after a sysupgrade they're downloaded again at boot.
+- Rule matches go straight to syslog under the `modsecurity` app, one line per matched rule with its ID, message, matched data, URI and a `unique_id` shared by the lines of the same request. The reverse proxy is in `[hostname]` for domains and `[uri]` for paths on the default virtual host. ModSecurity logs matches through the nginx error log at `info` and blocks at `error`: `nginx-proxy-gen` sets an `info` error log on WAF locations, and the rsyslog rule renames the app, raises matches to `warning` and drops nginx's own `info` lines. From syslog they reach `/var/log/messages`, VictoriaLogs and any forwarder. The ModSecurity audit log is off.
 - With `engine 'On'`: 403 when the CRS anomaly score is exceeded, 400 when a request body can't be parsed.
 - Invalid profiles and exclusions are skipped and logged by `ns-waf-update`.
 
@@ -52,6 +65,18 @@ Start with `DetectionOnly` and paranoia level 1, matches are logged and nothing 
 uci set ns-waf.nextcloud=profile
 uci set ns-waf.nextcloud.engine='DetectionOnly'
 uci set ns-waf.nextcloud.paranoia_level='1'
+uci commit ns-waf
+reload_config
+```
+
+### Add the application's plugin
+
+If the [CRS plugin registry](https://github.com/coreruleset/plugin-registry) has a rule exclusion plugin for the application (WordPress, Nextcloud, Drupal, phpMyAdmin, Roundcube and more), add it before tuning, it covers the known false positives:
+```
+uci set ns-waf.nextcloud_rules=plugin
+uci set ns-waf.nextcloud_rules.name='nextcloud-rule-exclusions'
+uci set ns-waf.nextcloud_rules.repo='coreruleset/nextcloud-rule-exclusions-plugin'
+uci add_list ns-waf.nextcloud.plugin='nextcloud_rules'
 uci commit ns-waf
 reload_config
 ```
@@ -121,7 +146,6 @@ Raise `paranoia_level` only after that, one step at a time: every level adds rul
 ## TODO
 
 - Check that `uci changes nginx` sees the changes pending from the UI. ns-api scripts stage them in the default `/tmp/.uci` save dir, but changes staged through rpcd's `uci` ubus object live in a per-session save dir and would be missed.
-- Check that `/etc/init.d/ns-waf start` from cron runs the update again: procd doesn't restart an instance whose configuration didn't change, and ns-dpi relies on the same pattern.
 - `SecRequestBodyLimit` caps request bodies at about 13 MB and rejects anything bigger. Fine for most applications, but we'll need to figure out how to handle bigger uploads on proxied applications.
-- Verify the GPG signature of the downloaded release.
-- Test the new rules with `nginx -t` before the reload and roll back to the previous copy if they fail, a broken rule set stops nginx, UI included, at the next restart.
+- Verify the GPG signature of the downloaded CRS release, they're signed with the key in the CRS `SECURITY.md`.
+- Add plugins from a private provider: a tar.gz URL in the CRS plugin layout, with a token.

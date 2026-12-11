@@ -5,4 +5,4 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 
-crontab -l | grep -q '/etc/init.d/ns-waf' || echo '0 3,15 * * * sleep $(( RANDOM % 3600 )); /etc/init.d/ns-waf start' >> /etc/crontabs/root
+crontab -l | grep -q '/usr/libexec/ns-waf-update' || echo '0 3,15 * * * sleep $(( RANDOM % 3600 )); /usr/libexec/ns-waf-update' >> /etc/crontabs/root
