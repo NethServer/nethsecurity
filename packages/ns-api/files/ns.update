@@ -18,6 +18,8 @@ from euci import EUci
 from nethsec import utils, users
 from urllib.parse import urlparse
 
+AUTOMATIC_SYSTEM_UPDATE_SCRIPT = "/usr/libexec/ns-api/automatic-system-update"
+
 # Utilities
 
 def last_package_check():
@@ -193,6 +195,71 @@ def set_automatic_updates(status):
     except:
         return utils.generic_error("set_automatic_updates_failed")
 
+def ha_enabled(u):
+    # same check as ns.ha status: the node is primary or backup of a cluster
+    try:
+        sections = u.get_all("keepalived")
+    except Exception:
+        return False
+    return "primary" in sections or "backup" in sections
+
+def get_timezone(u):
+    for section in utils.get_all_by_type(u, "system", "system").values():
+        return section.get("zonename", "UTC")
+    return "UTC"
+
+def read_crontab():
+    # raise an error if the crontab can't be read: writing it anyway would drop the other jobs
+    return subprocess.run(["crontab", "-l"], check=True, capture_output=True, text=True).stdout.splitlines()
+
+def get_automatic_system_updates():
+    u = EUci()
+    enabled = False
+    days = []
+    hour = 3
+    try:
+        for line in read_crontab():
+            if AUTOMATIC_SYSTEM_UPDATE_SCRIPT in line:
+                # 0 3 * * 0,6 sleep $(( RANDOM % 1800 )); /usr/libexec/ns-api/automatic-system-update
+                fields = line.split()
+                enabled = True
+                hour = int(fields[1])
+                days = sorted(int(day) for day in fields[4].split(","))
+    except Exception:
+        return utils.generic_error("get_automatic_system_updates_failed")
+    return {"enabled": enabled, "days": days, "hour": hour, "timezone": get_timezone(u), "ha_enabled": ha_enabled(u)}
+
+def set_automatic_system_updates(args):
+    u = EUci()
+    enabled = args.get("enabled")
+    days = args.get("days", [])
+    hour = args.get("hour", 3)
+
+    if not isinstance(enabled, bool):
+        return utils.validation_error("enabled", "required", enabled)
+    if enabled:
+        if ha_enabled(u):
+            return utils.generic_error("ha_enabled")
+        if not isinstance(days, list) or any(type(day) is not int or day < 0 or day > 6 for day in days):
+            return utils.validation_error("days", "invalid_days", days)
+        if not days:
+            return utils.validation_error("days", "required", days)
+        if len(set(days)) != len(days):
+            return utils.validation_error("days", "duplicated_days", days)
+        if type(hour) is not int or hour < 0 or hour > 23:
+            return utils.validation_error("hour", "invalid_hour", hour)
+
+    try:
+        lines = [line for line in read_crontab() if AUTOMATIC_SYSTEM_UPDATE_SCRIPT not in line]
+        if enabled:
+            # the update starts at a random moment within 30 minutes from the start hour
+            lines.append(f"0 {hour} * * {','.join(str(day) for day in sorted(days))} "
+                         f"sleep $(( RANDOM % 1800 )); {AUTOMATIC_SYSTEM_UPDATE_SCRIPT}")
+        subprocess.run(["crontab", "-"], input="".join(f"{line}\n" for line in lines), text=True, check=True)
+    except Exception:
+        return utils.generic_error("set_automatic_system_updates_failed")
+    return {"result": "success"}
+
 cmd = sys.argv[1]
 
 if cmd == "list":
@@ -210,7 +277,9 @@ if cmd == "list":
                 "install-uploaded-image": {
                     "image": "uploaded-xxxx"
                 },
-                "set-automatic-updates": {"enable": True}
+                "set-automatic-updates": {"enable": True},
+                "get-automatic-system-updates": {},
+                "set-automatic-system-updates": {"enabled": True, "days": [6, 0], "hour": 3}
             }
         )
     )
@@ -241,6 +310,11 @@ elif cmd == "call":
             pass
     elif action == "update-system":
         ret = update_system()
+    elif action == "get-automatic-system-updates":
+        ret = get_automatic_system_updates()
+    elif action == "set-automatic-system-updates":
+        args = json.loads(sys.stdin.read())
+        ret = set_automatic_system_updates(args)
     elif action == "install-uploaded-image":
         if not users.caller_is_superuser(EUci()):
             ret = utils.generic_error("forbidden")

@@ -84,6 +84,29 @@ distfeed-setup
 ```
 You can now refresh the update page, and the new repository channel will be used.
 
+### Automatic image updates
+
+Automatic image updates are configured with `ns.update set-automatic-system-updates`, like the automatic package updates:
+the schedule is applied immediately, without `ns.commit`, and the root crontab is its only storage. For example, on
+Sunday and Saturday at 3:00:
+
+```
+0 3 * * 0,6 sleep $(( RANDOM % 1800 )); /usr/libexec/ns-api/automatic-system-update
+```
+
+When automatic updates are disabled, the job is removed. `ns.update get-automatic-system-updates` reads the schedule
+from this job.
+
+The check starts at a random time within 30 minutes from the start hour.
+Days use the cron numbering, `0` is Sunday and `6` Saturday: busybox crond doesn't accept `7` as Sunday
+and turns it into every day.
+
+At the scheduled time, `automatic-system-update` exits without changes if high availability is configured
+(`keepalived.primary` or `keepalived.backup`), if another update is running, or if `latest_release` is not newer
+than the installed version (semver comparison). Otherwise it runs `ns-upgrade`, which installs the latest image and reboots.
+If the update fails, `ns-plug` is started again. Every step is logged with the `automatic-system-update` tag.
+The crontab is kept on upgrade (`/lib/upgrade/keep.d/busybox`), so the schedule survives the image update.
+
 ### Force updates on a subscription machine
 
 A machine with a valid subscription receives updates from the subscription channel.
