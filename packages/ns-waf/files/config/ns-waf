@@ -1,2 +1,0 @@
-config main 'main'
-	option engine 'DetectionOnly'
