@@ -4734,10 +4734,14 @@ Response example:
   "remote_identifier": "@tun2.local",
   "local_networks": [
     "192.168.100.0/24"
-  ]
+  ],
+  "ike": {"encryption_algorithm": "aes256", "hash_algorithm": "sha384", "dh_group": "ecp384", "ke": "mlkem768", "ke_required": false},
+  "esp": {"encryption_algorithm": "aes256", "hash_algorithm": "sha384", "dh_group": "ecp384", "ke": "mlkem768", "ke_required": false}
 }
 
 ```
+
+`ike` and `esp` are the recommended proposals for new tunnels.
 
 ### get-tunnel
 
@@ -4750,15 +4754,19 @@ Response example:
 ```json
 {
   "ike": {
-    "encryption_algorithm": "3des",
-    "hash_algorithm": "md5",
-    "dh_group": "modp1024",
+    "encryption_algorithm": "aes256",
+    "hash_algorithm": "sha384",
+    "dh_group": "ecp384",
+    "ke": "mlkem768",
+    "ke_required": false,
     "rekeytime": "3600"
   },
   "esp": {
-    "encryption_algorithm": "3des",
-    "hash_algorithm": "md5",
-    "dh_group": "modp1024",
+    "encryption_algorithm": "aes256",
+    "hash_algorithm": "sha384",
+    "dh_group": "ecp384",
+    "ke": "mlkem768",
+    "ke_required": false,
     "rekeytime": "3600"
   },
   "ipcomp": "false",
@@ -4781,25 +4789,36 @@ Response example:
 
 Create a tunnel:
 ```
-api-cli ns.ipsectunnel add-tunnel --data '{"ns_name": "tun1", "ike": {"hash_algorithm": "md5", "encryption_algorithm": "3des", "dh_group": "modp1024", "rekeytime": "3600"}, "esp": {"hash_algorithm": "md5", "encryption_algorithm": "3des", "dh_group": "modp1024", "rekeytime": "3600"}, "pre_shared_key": "xxxxxxxxxxxxxxxxxxx", "local_identifier": "@ipsec1.local", "remote_identifier": "@ipsec1.remote", "local_subnet": ["192.168.100.0/24"], "remote_subnet": ["192.168.200.0/24"], "enabled": "1", "local_ip": "192.168.122.49", "keyexchange": "ike", "ipcomp": "false", "dpdaction": "restart", "closeaction": "trap", "gateway": "10.10.0.172"}'
+api-cli ns.ipsectunnel add-tunnel --data '{"ns_name": "tun1", "ike": {"hash_algorithm": "sha384", "encryption_algorithm": "aes256", "dh_group": "ecp384", "ke": "mlkem768", "ke_required": false, "rekeytime": "3600"}, "esp": {"hash_algorithm": "sha384", "encryption_algorithm": "aes256", "dh_group": "ecp384", "ke": "mlkem768", "ke_required": false, "rekeytime": "3600"}, "pre_shared_key": "xxxxxxxxxxxxxxxxxxx", "local_identifier": "@ipsec1.local", "remote_identifier": "@ipsec1.remote", "local_subnet": ["192.168.100.0/24"], "remote_subnet": ["192.168.200.0/24"], "enabled": "1", "local_ip": "192.168.122.49", "keyexchange": "ike", "ipcomp": "false", "dpdaction": "restart", "closeaction": "trap", "gateway": "10.10.0.172"}'
 ```
 
 Response example:
 ```json
 {"id": "ns_81df3995"}
 ```
+
+`ke` is the post-quantum additional key exchange (RFC 9370): a `ke` id of `list-algs`, empty for none.
+When missing it defaults to `mlkem768`. It is ignored without a `dh_group` or with `ikev1`.
+ML-KEM is optional: the proposal becomes `aes256-sha384-ecp384-ke1_mlkem768-ke1_none` followed by a classic copy
+`aes256-sha384-ecp384` (`<id>_ike_classic`, `<id>_esp_classic`) for peers without ML-KEM, which reject any proposal with `ke`.
+`ke_required` `true` (default `false`) enforces ML-KEM: `aes256-sha384-ecp384-ke1_mlkem768`, no classic copy.
+
+Validation errors: `ike_ke`/`esp_ke` with `invalid`.
 
 ### edit-tunnel
 
 Edit a tunnel:
 ```
-api-cli ns.ipsectunnel edit-tunnel --data '{"id": "ns_81df3995", "ns_name": "tun1", "ike": {"hash_algorithm": "md5", "encryption_algorithm": "3des", "dh_group": "modp1024", "rekeytime": "3600"}, "esp": {"hash_algorithm": "md5", "encryption_algorithm": "3des", "dh_group": "modp1024", "rekeytime": "3600"}, "pre_shared_key": "xxxxxxxxxxxxxxxxxxx", "local_identifier": "@ipsec1.local", "remote_identifier": "@ipsec1.remote", "local_subnet": ["192.168.100.0/24"], "remote_subnet": ["192.168.200.0/24"], "enabled": "1", "local_ip": "192.168.122.49", "keyexchange": "ike", "ipcomp": "false", "dpdaction": "restart", "closeaction": "trap", "gateway": "10.10.0.172"}'
+api-cli ns.ipsectunnel edit-tunnel --data '{"id": "ns_81df3995", "ns_name": "tun1", "ike": {"hash_algorithm": "sha384", "encryption_algorithm": "aes256", "dh_group": "ecp384", "ke": "mlkem768", "ke_required": false, "rekeytime": "3600"}, "esp": {"hash_algorithm": "sha384", "encryption_algorithm": "aes256", "dh_group": "ecp384", "ke": "mlkem768", "ke_required": false, "rekeytime": "3600"}, "pre_shared_key": "xxxxxxxxxxxxxxxxxxx", "local_identifier": "@ipsec1.local", "remote_identifier": "@ipsec1.remote", "local_subnet": ["192.168.100.0/24"], "remote_subnet": ["192.168.200.0/24"], "enabled": "1", "local_ip": "192.168.122.49", "keyexchange": "ike", "ipcomp": "false", "dpdaction": "restart", "closeaction": "trap", "gateway": "10.10.0.172"}'
 ```
 
 Response example:
 ```json
 {"id": "ns_81df3995"}
 ```
+
+A missing `ke` or `ke_required` keeps the current value, `ikev1` removes `ke`; the classic copies follow.
+Validation errors as in `add-tunnel`.
 
 ### enable-tunnel
 
@@ -4854,13 +4873,15 @@ Result example:
     },
     {
       "name": "128 bit Blowfish-CBC",
-      "id": "blowfish"
+      "id": "blowfish",
+      "deprecated": true
     }
   ],
   "integrity": [
     {
       "name": "MD5",
-      "id": "md5"
+      "id": "md5",
+      "deprecated": true
     },
     {
       "name": "AES XCBX",
@@ -4870,15 +4891,29 @@ Result example:
   "dh": [
     {
       "name": "1024 bit (DH-2)",
-      "id": "modp1024"
+      "id": "modp1024",
+      "deprecated": true
     },
     {
       "name": "Newhope 128",
-      "id": "newhope"
+      "id": "newhope",
+      "deprecated": true
+    }
+  ],
+  "ke": [
+    {
+      "name": "-",
+      "id": ""
+    },
+    {
+      "name": "ML-KEM-768",
+      "id": "mlkem768"
     }
   ]
 }
 ```
+
+`deprecated` entries are weak: show them for existing tunnels, don't offer them for new ones.
 
 ### restart
 
