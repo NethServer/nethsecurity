@@ -1,0 +1,12 @@
+diff --git a/net/fail2ban/Makefile b/net/fail2ban/Makefile
+index 2565c52..f6160e6 100644
+--- a/net/fail2ban/Makefile
++++ b/net/fail2ban/Makefile
+@@ -46,7 +46,6 @@ define Package/fail2ban/description
+ endef
+ 
+ define Package/fail2ban/conffiles
+-/etc/fail2ban/
+ /etc/config/fail2ban
+ endef
+ 
