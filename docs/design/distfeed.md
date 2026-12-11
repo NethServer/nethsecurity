@@ -88,17 +88,16 @@ You can now refresh the update page, and the new repository channel will be used
 
 Automatic image updates are configured with `ns.update set-automatic-system-updates`, like the automatic package updates:
 the schedule is applied immediately, without `ns.commit`, and the root crontab is its only storage. For example, on
-Sunday and Saturday at 3:00, with a random delay of 30 minutes:
+Sunday and Saturday at 3:00:
 
 ```
 0 3 * * 0,6 sleep $(( RANDOM % 1800 )); /usr/libexec/ns-api/automatic-system-update
 ```
 
-When automatic updates are disabled, the job is kept commented with `#`, so the schedule is proposed again on a later
-activation. `ns.update get-automatic-system-updates` reads the schedule from this job.
+When automatic updates are disabled, the job is removed. `ns.update get-automatic-system-updates` reads the schedule
+from this job.
 
-The random delay is `15`, `30` or `45` minutes: the check starts at a random time within it, after the start hour,
-so the window always ends within the start hour.
+The check starts at a random time within 30 minutes from the start hour.
 Days use the cron numbering, `0` is Sunday and `6` Saturday: busybox crond doesn't accept `7` as Sunday
 and turns it into every day.
 

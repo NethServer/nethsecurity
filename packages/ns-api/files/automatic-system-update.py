@@ -8,7 +8,7 @@
 #
 # Automatic system (image) updates, executed by cron at the scheduled time:
 # install the latest image only when it is newer than the installed one.
-# The cron job is written by ns.update set-automatic-system-updates, and commented when they are disabled.
+# The cron job is written by ns.update set-automatic-system-updates, and removed when they are disabled.
 #
 
 import subprocess
@@ -91,8 +91,7 @@ def main():
     log(syslog.LOG_NOTICE, f"Updating system from {installed} to {latest}")
     # on success sysupgrade reboots the unit and this process never returns
     p = subprocess.run(["/usr/sbin/ns-upgrade"], check=False, capture_output=True, text=True)
-    output = (p.stdout + p.stderr).strip()
-    log(syslog.LOG_ERR, f"System update to {latest} failed (exit code {p.returncode}): {output}")
+    log(syslog.LOG_ERR, f"System update to {latest} failed (exit code {p.returncode})")
     # ns-upgrade stops ns-plug before downloading: bring the controller connection back
     if u.get("ns-plug", "config", "server", default=""):
         subprocess.run(["/etc/init.d/ns-plug", "start"], check=False, capture_output=True)

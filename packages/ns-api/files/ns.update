@@ -8,7 +8,6 @@
 # Manage packages and system updates
 
 import os
-import re
 import sys
 import json
 import time
@@ -19,14 +18,7 @@ from euci import EUci
 from nethsec import utils, users
 from urllib.parse import urlparse
 
-# allowed random delays of automatic system updates, in minutes
-AUTOMATIC_SYSTEM_UPDATE_DELAYS = (15, 30, 45)
 AUTOMATIC_SYSTEM_UPDATE_SCRIPT = "/usr/libexec/ns-api/automatic-system-update"
-# cron job of automatic system updates, commented when they are disabled
-AUTOMATIC_SYSTEM_UPDATE_JOB = re.compile(
-    r"^(#\s*)?0 (\d+) \* \* ([0-6](?:,[0-6])*) sleep \$\(\( RANDOM % (\d+) \)\); "
-    + re.escape(AUTOMATIC_SYSTEM_UPDATE_SCRIPT) + "$"
-)
 
 # Utilities
 
@@ -216,75 +208,53 @@ def get_timezone(u):
         return section.get("zonename", "UTC")
     return "UTC"
 
-def read_automatic_system_update_job():
-    # return the other crontab lines and the schedule of automatic system updates, None if there is none:
-    # when automatic system updates are disabled, the job is kept commented to remember the schedule
-    crontab = subprocess.run(["crontab", "-l"], check=True, capture_output=True, text=True)
-    lines = []
-    schedule = None
-    for line in crontab.stdout.splitlines():
-        if AUTOMATIC_SYSTEM_UPDATE_SCRIPT not in line:
-            lines.append(line)
-            continue
-        match = AUTOMATIC_SYSTEM_UPDATE_JOB.match(line)
-        if match:
-            schedule = {
-                "enabled": not match.group(1),
-                "days": sorted({int(d) for d in match.group(3).split(",")}),
-                "hour": int(match.group(2)),
-                "random_delay": int(match.group(4)) // 60,
-            }
-    return lines, schedule
+def read_crontab():
+    # raise an error if the crontab can't be read: writing it anyway would drop the other jobs
+    return subprocess.run(["crontab", "-l"], check=True, capture_output=True, text=True).stdout.splitlines()
 
 def get_automatic_system_updates():
     u = EUci()
+    enabled = False
+    days = []
+    hour = 3
     try:
-        _, schedule = read_automatic_system_update_job()
+        for line in read_crontab():
+            if AUTOMATIC_SYSTEM_UPDATE_SCRIPT in line:
+                # 0 3 * * 0,6 sleep $(( RANDOM % 1800 )); /usr/libexec/ns-api/automatic-system-update
+                fields = line.split()
+                enabled = True
+                hour = int(fields[1])
+                days = sorted(int(day) for day in fields[4].split(","))
     except Exception:
         return utils.generic_error("get_automatic_system_updates_failed")
-    if schedule is None:
-        schedule = {"enabled": False, "days": [], "hour": 3, "random_delay": 30}
-    return {**schedule, "timezone": get_timezone(u), "ha_enabled": ha_enabled(u)}
+    return {"enabled": enabled, "days": days, "hour": hour, "timezone": get_timezone(u), "ha_enabled": ha_enabled(u)}
 
 def set_automatic_system_updates(args):
     u = EUci()
     enabled = args.get("enabled")
-    days = args.get("days")
-    hour = args.get("hour")
-    random_delay = args.get("random_delay")
+    days = args.get("days", [])
+    hour = args.get("hour", 3)
 
     if not isinstance(enabled, bool):
         return utils.validation_error("enabled", "required", enabled)
-    if enabled and ha_enabled(u):
-        return utils.generic_error("ha_enabled")
-    if days is not None:
-        if not isinstance(days, list) or any(type(d) is not int or d < 0 or d > 6 for d in days):
+    if enabled:
+        if ha_enabled(u):
+            return utils.generic_error("ha_enabled")
+        if not isinstance(days, list) or any(type(day) is not int or day < 0 or day > 6 for day in days):
             return utils.validation_error("days", "invalid_days", days)
+        if not days:
+            return utils.validation_error("days", "required", days)
         if len(set(days)) != len(days):
             return utils.validation_error("days", "duplicated_days", days)
-    if enabled and not days:
-        return utils.validation_error("days", "required", days)
-    if hour is not None and (type(hour) is not int or hour < 0 or hour > 23):
-        return utils.validation_error("hour", "invalid_hour", hour)
-    if enabled and hour is None:
-        return utils.validation_error("hour", "required", hour)
-    if random_delay is not None and (type(random_delay) is not int or random_delay not in AUTOMATIC_SYSTEM_UPDATE_DELAYS):
-        return utils.validation_error("random_delay", "invalid_random_delay", random_delay)
-    if enabled and random_delay is None:
-        return utils.validation_error("random_delay", "required", random_delay)
+        if type(hour) is not int or hour < 0 or hour > 23:
+            return utils.validation_error("hour", "invalid_hour", hour)
 
     try:
-        # stop before writing if the crontab can't be read: writing anyway would drop the other jobs
-        lines, schedule = read_automatic_system_update_job()
-        # values not given are kept as they are, for a later activation
-        schedule = schedule or {"days": [], "hour": 3, "random_delay": 30}
-        days = schedule["days"] if days is None else sorted(days)
-        hour = schedule["hour"] if hour is None else hour
-        random_delay = schedule["random_delay"] if random_delay is None else random_delay
-        if days:
-            job = (f"0 {hour} * * {','.join(str(d) for d in days)} "
-                   f"sleep $(( RANDOM % {random_delay * 60} )); {AUTOMATIC_SYSTEM_UPDATE_SCRIPT}")
-            lines.append(job if enabled else f"# {job}")
+        lines = [line for line in read_crontab() if AUTOMATIC_SYSTEM_UPDATE_SCRIPT not in line]
+        if enabled:
+            # the update starts at a random moment within 30 minutes from the start hour
+            lines.append(f"0 {hour} * * {','.join(str(day) for day in sorted(days))} "
+                         f"sleep $(( RANDOM % 1800 )); {AUTOMATIC_SYSTEM_UPDATE_SCRIPT}")
         subprocess.run(["crontab", "-"], input="".join(f"{line}\n" for line in lines), text=True, check=True)
     except Exception:
         return utils.generic_error("set_automatic_system_updates_failed")
@@ -309,7 +279,7 @@ if cmd == "list":
                 },
                 "set-automatic-updates": {"enable": True},
                 "get-automatic-system-updates": {},
-                "set-automatic-system-updates": {"enabled": True, "days": [6, 0], "hour": 3, "random_delay": 30}
+                "set-automatic-system-updates": {"enabled": True, "days": [6, 0], "hour": 3}
             }
         )
     )

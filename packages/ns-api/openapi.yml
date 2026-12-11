@@ -1025,7 +1025,7 @@ paths:
               schema:
                 oneOf:
                   - type: object
-                    required: [enabled, days, hour, random_delay, timezone, ha_enabled]
+                    required: [enabled, days, hour, timezone, ha_enabled]
                     properties:
                       enabled:
                         type: boolean
@@ -1042,13 +1042,8 @@ paths:
                         type: integer
                         minimum: 0
                         maximum: 23
-                        description: Start hour in the firewall timezone
+                        description: Start hour in the firewall timezone, the check starts at a random time within 30 minutes
                         example: 3
-                      random_delay:
-                        type: integer
-                        enum: [15, 30, 45]
-                        description: The check starts at a random time within these minutes after the start hour
-                        example: 30
                       timezone:
                         type: string
                         description: Firewall timezone
@@ -1063,7 +1058,7 @@ paths:
       summary: Configure automatic system (image) updates
       description: |
         Apply the schedule immediately, without `ns.commit`: it is saved as a cron job,
-        commented when automatic system updates are disabled.
+        removed when automatic system updates are disabled. When disabled, days and hour are ignored.
       operationId: ns.update.set-automatic-system-updates
       tags:
         - update
@@ -1090,13 +1085,8 @@ paths:
                   type: integer
                   minimum: 0
                   maximum: 23
-                  description: Required when enabled
+                  default: 3
                   example: 3
-                random_delay:
-                  type: integer
-                  enum: [15, 30, 45]
-                  description: Required when enabled
-                  example: 30
       responses:
         "200":
           description: Configuration saved, validation failed, or high availability enabled (`ha_enabled` error)

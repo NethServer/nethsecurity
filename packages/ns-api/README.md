@@ -5107,46 +5107,41 @@ Response example:
   "enabled": true,
   "days": [0, 6],
   "hour": 3,
-  "random_delay": 30,
   "timezone": "Europe/Rome",
   "ha_enabled": false
 }
 ```
 
 - `days`: days of the week, cron numbering: `0` is Sunday, `1` Monday, ..., `6` Saturday
-- `hour`: start hour, from `0` to `23`, in the firewall timezone
-- `random_delay`: `15`, `30` or `45`: the check starts at a random time within this many minutes after `hour`
+- `hour`: start hour, from `0` to `23`, in the firewall timezone: the check starts at a random time within 30 minutes
 - `timezone`: firewall timezone (`system.@system[0].zonename`)
 - `ha_enabled`: `true` if the unit is a node of a high availability cluster: automatic system updates can't be enabled
 
-When automatic system updates have never been configured, the method returns `enabled: false`, no days, `hour: 3` and `random_delay: 30`.
+When automatic system updates are disabled, the method returns `enabled: false`, no days and `hour: 3`.
 
 ### set-automatic-system-updates
 
-Configure automatic system (image) updates. On the chosen days and hour, after a random delay, the unit checks
-if a newer image is available and, if so, installs it and reboots.
+Configure automatic system (image) updates. On the chosen days, at a random time within 30 minutes from the chosen hour,
+the unit checks if a newer image is available and, if so, installs it and reboots.
 The schedule is applied immediately, without `ns.commit`: it is saved as the cron job that runs
-`/usr/libexec/ns-api/automatic-system-update`, commented when automatic system updates are disabled.
+`/usr/libexec/ns-api/automatic-system-update`, removed when automatic system updates are disabled.
 ```
-api-cli ns.update set-automatic-system-updates --data '{"enabled": true, "days": [0, 6], "hour": 3, "random_delay": 30}'
+api-cli ns.update set-automatic-system-updates --data '{"enabled": true, "days": [0, 6], "hour": 3}'
 ```
 
 Parameters:
 - `enabled`: boolean, required
 - `days`: list of unique integers from `0` (Sunday) to `6` (Saturday), at least one when `enabled` is `true`
-- `hour`: integer from `0` to `23`, required when `enabled` is `true`
-- `random_delay`: one of `15`, `30`, `45` minutes, required when `enabled` is `true`
+- `hour`: integer from `0` to `23`, default `3`
 
-When `enabled` is `false`, the other values are optional: values not given are kept as they are, for a later activation.
-With `enabled` set to `false` and `days` set to `[]`, the cron job is removed.
+When `enabled` is `false`, `days` and `hour` are ignored.
 
 Response example:
 ```json
 {"result": "success"}
 ```
 
-Validation error codes: `required` (`enabled`, `days`, `hour`, `random_delay`), `invalid_days`, `duplicated_days`,
-`invalid_hour`, `invalid_random_delay`.
+Validation error codes: `required` (`enabled`, `days`), `invalid_days`, `duplicated_days`, `invalid_hour`.
 
 If high availability is configured, enabling automatic system updates returns:
 ```json
