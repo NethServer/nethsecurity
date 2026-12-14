@@ -1005,3 +1005,100 @@ paths:
                   - $ref: "#/components/schemas/SuccessResponse"
                   - $ref: "#/components/schemas/ValidationError"
                   - $ref: "#/components/schemas/Error"
+  POST /ubus/ns.update/get-automatic-system-updates:
+    post:
+      summary: Get the configuration of automatic system (image) updates
+      operationId: ns.update.get-automatic-system-updates
+      tags:
+        - update
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Automatic system updates configuration
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [enabled, days, hour, timezone, ha_enabled]
+                    properties:
+                      enabled:
+                        type: boolean
+                        example: true
+                      days:
+                        type: array
+                        description: Days of the week, 0 is Sunday and 6 is Saturday (cron numbering)
+                        items:
+                          type: integer
+                          minimum: 0
+                          maximum: 6
+                        example: [0, 6]
+                      hour:
+                        type: integer
+                        minimum: 0
+                        maximum: 23
+                        description: Start hour in the firewall timezone, the check starts at a random time within 30 minutes
+                        example: 3
+                      timezone:
+                        type: string
+                        description: Firewall timezone
+                        example: Europe/Rome
+                      ha_enabled:
+                        type: boolean
+                        description: True when high availability is configured, automatic system updates can't be enabled
+                        example: false
+                  - $ref: "#/components/schemas/Error"
+  POST /ubus/ns.update/set-automatic-system-updates:
+    post:
+      summary: Configure automatic system (image) updates
+      description: |
+        Apply the schedule immediately, without `ns.commit`: it is saved as a cron job,
+        removed when automatic system updates are disabled. When disabled, days and hour are ignored.
+      operationId: ns.update.set-automatic-system-updates
+      tags:
+        - update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+                  example: true
+                days:
+                  type: array
+                  description: Unique days of the week, 0 is Sunday and 6 is Saturday; at least one when enabled
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 6
+                  example: [0, 6]
+                hour:
+                  type: integer
+                  minimum: 0
+                  maximum: 23
+                  default: 3
+                  example: 3
+      responses:
+        "200":
+          description: Configuration saved, validation failed, or high availability enabled (`ha_enabled` error)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [result]
+                    properties:
+                      result:
+                        type: string
+                        example: success
+                  - $ref: "#/components/schemas/ValidationError"
+                  - $ref: "#/components/schemas/Error"

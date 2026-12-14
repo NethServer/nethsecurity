@@ -5094,6 +5094,63 @@ Response example:
 {"result": "success"}
 ```
 
+### get-automatic-system-updates
+
+Get the configuration of automatic system (image) updates:
+```
+api-cli ns.update get-automatic-system-updates
+```
+
+Response example:
+```json
+{
+  "enabled": true,
+  "days": [0, 6],
+  "hour": 3,
+  "timezone": "Europe/Rome",
+  "ha_enabled": false
+}
+```
+
+- `days`: days of the week, cron numbering: `0` is Sunday, `1` Monday, ..., `6` Saturday
+- `hour`: start hour, from `0` to `23`, in the firewall timezone: the check starts at a random time within 30 minutes
+- `timezone`: firewall timezone (`system.@system[0].zonename`)
+- `ha_enabled`: `true` if the unit is a node of a high availability cluster: automatic system updates can't be enabled
+
+When automatic system updates are disabled, the method returns `enabled: false`, no days and `hour: 3`.
+
+### set-automatic-system-updates
+
+Configure automatic system (image) updates. On the chosen days, at a random time within 30 minutes from the chosen hour,
+the unit checks if a newer image is available and, if so, installs it and reboots.
+The schedule is applied immediately, without `ns.commit`: it is saved as the cron job that runs
+`/usr/libexec/ns-api/automatic-system-update`, removed when automatic system updates are disabled.
+```
+api-cli ns.update set-automatic-system-updates --data '{"enabled": true, "days": [0, 6], "hour": 3}'
+```
+
+Parameters:
+- `enabled`: boolean, required
+- `days`: list of unique integers from `0` (Sunday) to `6` (Saturday), at least one when `enabled` is `true`
+- `hour`: integer from `0` to `23`, default `3`
+
+When `enabled` is `false`, `days` and `hour` are ignored.
+
+Response example:
+```json
+{"result": "success"}
+```
+
+Validation error codes: `required` (`enabled`, `days`), `invalid_days`, `duplicated_days`, `invalid_hour`.
+
+If high availability is configured, enabling automatic system updates returns:
+```json
+{"error": "ha_enabled"}
+```
+
+If the crontab can't be read or written, the methods return `{"error": "get_automatic_system_updates_failed"}` or
+`{"error": "set_automatic_system_updates_failed"}`: the crontab is not changed.
+
 ## ns.ssh
 
 Manage SSH access for `root`, the only account allowed to log in through SSH.

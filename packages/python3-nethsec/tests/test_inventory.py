@@ -1524,3 +1524,15 @@ def test_fact_watchdog():
 		assert inventory.fact_watchdog(None) == {'enabled': True, 'status': 'running'}
 	with patch('subprocess.run', side_effect=FileNotFoundError):
 		assert inventory.fact_watchdog(None) == {'enabled': False, 'status': 'offline'}
+
+def test_fact_automatic_system_updates():
+	mock_result = MagicMock()
+	mock_result.stdout = '{"enabled": true, "days": [1, 3], "hour": 10, "timezone": "UTC", "ha_enabled": false}'
+	with patch('subprocess.run', return_value=mock_result):
+		assert inventory.fact_automatic_system_updates(None) == {'enabled': True, 'days': [1, 3], 'hour': 10}
+	mock_result.stdout = '{"enabled": false, "days": [], "hour": 3, "timezone": "UTC", "ha_enabled": false}'
+	with patch('subprocess.run', return_value=mock_result):
+		assert inventory.fact_automatic_system_updates(None) == {'enabled': False, 'days': [], 'hour': None}
+	# an image without the feature: the ubus call fails on the unknown method
+	with patch('subprocess.run', side_effect=subprocess.CalledProcessError(1, 'ubus')):
+		assert inventory.fact_automatic_system_updates(None) == {'enabled': False, 'days': [], 'hour': None}
