@@ -897,6 +897,17 @@ def fact_watchdog(uci: EUci):
     status = _run_json('ubus call system watchdog').get('status', 'offline')
     return { 'enabled': status == 'running', 'status': status }
 
+def fact_automatic_system_updates(uci: EUci):
+    # schedule of the automatic image updates, cron numbering of the days: 0 is Sunday
+    data = _run_json('ubus call ns.update get-automatic-system-updates')
+    enabled = bool(data.get('enabled'))
+    return {
+        'enabled': enabled,
+        'days': data.get('days', []),
+        # avoid returning the default without an enabled schedule
+        'hour': data.get('hour') if enabled else None
+    }
+
 def fact_default_password(uci: EUci):
     data = {
         'username': 'root',
