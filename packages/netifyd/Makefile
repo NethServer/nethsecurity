@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=netifyd
-NETIFYD_VERSION:=5.2.18
+NETIFYD_VERSION:=5.2.20
 PKG_VERSION:=$(NETIFYD_VERSION)
 PKG_RELEASE:=1
 PKG_MAINTAINER:=Darryl Sokoloski <darryl@egloo.ca>
@@ -97,6 +97,14 @@ define Download/libnetify-proc-core
 endef
 $(eval $(call Download,libnetify-proc-core))
 
+define Download/libnetify-proc-dev-discovery
+  URL:=$(NETIFYD_BASE_URL)/usr/lib
+  URL_FILE:=$(NETIFYD_FILE_PROC_DEV_DISCOVERY)
+  FILE:=$(NETIFYD_FILE_PROC_DEV_DISCOVERY)
+  HASH:=$(NETIFYD_HASH_PROC_DEV_DISCOVERY)
+endef
+$(eval $(call Download,libnetify-proc-dev-discovery))
+
 define Download/libnetify-proc-flow-actions
   URL:=$(NETIFYD_BASE_URL)/usr/lib
   URL_FILE:=$(NETIFYD_FILE_PROC_FLOW_ACTIONS)
@@ -104,6 +112,14 @@ define Download/libnetify-proc-flow-actions
   HASH:=$(NETIFYD_HASH_PROC_FLOW_ACTIONS)
 endef
 $(eval $(call Download,libnetify-proc-flow-actions))
+
+define Download/libnetify-proc-intel
+  URL:=$(NETIFYD_BASE_URL)/usr/lib
+  URL_FILE:=$(NETIFYD_FILE_PROC_INTEL)
+  FILE:=$(NETIFYD_FILE_PROC_INTEL)
+  HASH:=$(NETIFYD_HASH_PROC_INTEL)
+endef
+$(eval $(call Download,libnetify-proc-intel))
 
 define Download/libnetify-sink-http
   URL:=$(NETIFYD_BASE_URL)/usr/lib
@@ -135,7 +151,9 @@ define Build/Prepare
 	$(CP) $(DL_DIR)/$(NETIFYD_FILE_PLM) $(PKG_BUILD_DIR)/
 	$(CP) $(DL_DIR)/$(NETIFYD_FILE_PROC_AGGREGATOR) $(PKG_BUILD_DIR)/
 	$(CP) $(DL_DIR)/$(NETIFYD_FILE_PROC_CORE) $(PKG_BUILD_DIR)/
+	$(CP) $(DL_DIR)/$(NETIFYD_FILE_PROC_DEV_DISCOVERY) $(PKG_BUILD_DIR)/
 	$(CP) $(DL_DIR)/$(NETIFYD_FILE_PROC_FLOW_ACTIONS) $(PKG_BUILD_DIR)/
+	$(CP) $(DL_DIR)/$(NETIFYD_FILE_PROC_INTEL) $(PKG_BUILD_DIR)/
 	$(CP) $(DL_DIR)/$(NETIFYD_FILE_SINK_HTTP) $(PKG_BUILD_DIR)/
 	$(CP) $(DL_DIR)/$(NETIFYD_FILE_SINK_LOG) $(PKG_BUILD_DIR)/
 	$(CP) $(DL_DIR)/$(NETIFYD_FILE_NETIFYD) $(PKG_BUILD_DIR)/$(NETIFYD_FILE_NETIFYD)
@@ -217,6 +235,18 @@ define Package/netifyd/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/$(NETIFYD_FILE_PROC_CORE) $(1)/usr/lib/$(NETIFYD_FILE_PROC_CORE)
 	$(LN) /usr/lib/$(NETIFYD_FILE_PROC_CORE) $(1)/usr/lib/$(NETIFYD_LINK_PROC_CORE)
 	$(LN) /usr/lib/$(NETIFYD_FILE_PROC_CORE) $(1)/usr/lib/$(NETIFYD_SONAME_PROC_CORE)
+	# netify-proc-dev-discovery
+	$(INSTALL_DATA) ./files/etc/netifyd/netify-proc-dev-discovery.json $(1)/etc/netifyd/netify-proc-dev-discovery.json
+	$(INSTALL_DATA) ./files/etc/netifyd/plugins.d/10-netify-proc-dev-discovery.conf $(1)/etc/netifyd/plugins.d/10-netify-proc-dev-discovery.conf
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/$(NETIFYD_FILE_PROC_DEV_DISCOVERY) $(1)/usr/lib/$(NETIFYD_FILE_PROC_DEV_DISCOVERY)
+	$(LN) /usr/lib/$(NETIFYD_FILE_PROC_DEV_DISCOVERY) $(1)/usr/lib/$(NETIFYD_LINK_PROC_DEV_DISCOVERY)
+	$(LN) /usr/lib/$(NETIFYD_FILE_PROC_DEV_DISCOVERY) $(1)/usr/lib/$(NETIFYD_SONAME_PROC_DEV_DISCOVERY)
+	# netify-proc-intel
+	$(INSTALL_DATA) ./files/etc/netifyd/netify-proc-intel.json $(1)/etc/netifyd/netify-proc-intel.json
+	$(INSTALL_DATA) ./files/etc/netifyd/plugins.d/10-netify-proc-intel.conf $(1)/etc/netifyd/plugins.d/10-netify-proc-intel.conf
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/$(NETIFYD_FILE_PROC_INTEL) $(1)/usr/lib/$(NETIFYD_FILE_PROC_INTEL)
+	$(LN) /usr/lib/$(NETIFYD_FILE_PROC_INTEL) $(1)/usr/lib/$(NETIFYD_LINK_PROC_INTEL)
+	$(LN) /usr/lib/$(NETIFYD_FILE_PROC_INTEL) $(1)/usr/lib/$(NETIFYD_SONAME_PROC_INTEL)
 	# netify-proc-flow-actions
 	$(INSTALL_DATA) ./files/etc/netifyd/netify-proc-flow-actions.json $(1)/etc/netifyd/netify-proc-flow-actions.json
 	$(INSTALL_DATA) ./files/etc/netifyd/plugins.d/10-netify-proc-flow-actions.conf $(1)/etc/netifyd/plugins.d/10-netify-proc-flow-actions.conf
@@ -226,6 +256,8 @@ define Package/netifyd/install
 	# netify-sink-log
 	$(INSTALL_DATA) ./files/etc/netifyd/netify-sink-log.json $(1)/etc/netifyd/netify-sink-log.json
 	$(INSTALL_DATA) ./files/etc/netifyd/plugins.d/10-netify-sink-log.conf $(1)/etc/netifyd/plugins.d/10-netify-sink-log.conf
+	$(INSTALL_DATA) ./files/etc/netifyd/netify-sink-log-telemetry.json $(1)/etc/netifyd/netify-sink-log-telemetry.json
+	$(INSTALL_DATA) ./files/etc/netifyd/plugins.d/10-netify-sink-log-telemetry.conf $(1)/etc/netifyd/plugins.d/10-netify-sink-log-telemetry.conf
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/$(NETIFYD_FILE_SINK_LOG) $(1)/usr/lib/$(NETIFYD_FILE_SINK_LOG)
 	$(LN) /usr/lib/$(NETIFYD_FILE_SINK_LOG) $(1)/usr/lib/$(NETIFYD_LINK_SINK_LOG)
 	$(LN) /usr/lib/$(NETIFYD_FILE_SINK_LOG) $(1)/usr/lib/$(NETIFYD_SONAME_SINK_LOG)

@@ -1,0 +1,15 @@
+{
+    "overwrite": false,
+    "log_path": "/var/run/netifyd",
+    "channels": {
+        "mac_attributes": {
+            "log_name": "dev-discovery-mac-attributes-"
+        },
+        "device_discovery": {
+            "log_name": "dev-discovery-devices-"
+        },
+        "intel": {
+            "log_name": "intel-"
+        }
+    }
+}
