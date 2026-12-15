@@ -47,10 +47,10 @@ log = logging.getLogger("ns-waf-update")
 def get_session() -> Session:
     s = Session()
     retries = Retry(
-        total=20,
-        backoff_factor=30,
+        total=5,
+        backoff_factor=2,
         status_forcelist=[408, 429, 500, 502, 503, 504],
-        backoff_max=300,
+        backoff_max=30,
         respect_retry_after_header=True,
     )
     s.mount("https://", HTTPAdapter(max_retries=retries))
@@ -67,7 +67,7 @@ def read_file(path: str) -> str:
 
 def download_and_extract(s: Session, url: str, tmp_dir: str):
     archive = os.path.join(tmp_dir, "archive.tar.gz")
-    with s.get(url, timeout=30, stream=True) as download:
+    with s.get(url, timeout=(10, 30), stream=True) as download:
         download.raise_for_status()
         with open(archive, "wb") as f:
             shutil.copyfileobj(download.raw, f)
@@ -78,11 +78,11 @@ def download_and_extract(s: Session, url: str, tmp_dir: str):
 def crs_tag(s: Session, version: str) -> str:
     """Tag of the CRS release matching version: latest, lts or an exact version"""
     if version == "latest":
-        response = s.get("https://api.github.com/repos/coreruleset/coreruleset/releases/latest", timeout=30)
+        response = s.get("https://api.github.com/repos/coreruleset/coreruleset/releases/latest", timeout=(10, 30))
         response.raise_for_status()
         return response.json()["tag_name"]
     if version == "lts":
-        response = s.get("https://api.github.com/repos/coreruleset/coreruleset/releases?per_page=100", timeout=30)
+        response = s.get("https://api.github.com/repos/coreruleset/coreruleset/releases?per_page=100", timeout=(10, 30))
         response.raise_for_status()
         # LTS releases are marked in their name only, e.g. "v4.25.2 (LTS)"
         lts = [r for r in response.json() if "(LTS)" in r["name"] and not r["draft"] and not r["prerelease"]]
@@ -107,6 +107,7 @@ def install_crs(s: Session, tag: str) -> str:
             tmp_dir,
         )
         src = os.path.join(tmp_dir, f"coreruleset-{version}")
+        shutil.rmtree(f"{path}.tmp", ignore_errors=True)
         os.makedirs(f"{path}.tmp")
         shutil.copytree(f"{src}/rules", f"{path}.tmp/rules")
         shutil.copy(f"{src}/crs-setup.conf.example", f"{path}.tmp/crs-setup.conf")
@@ -118,7 +119,7 @@ def install_crs(s: Session, tag: str) -> str:
 def plugin_tag(s: Session, repo: str, version: str) -> str:
     if version != "latest":
         return version
-    response = s.get(f"https://api.github.com/repos/{repo}/releases/latest", timeout=30)
+    response = s.get(f"https://api.github.com/repos/{repo}/releases/latest", timeout=(10, 30))
     response.raise_for_status()
     return response.json()["tag_name"]
 
@@ -137,6 +138,7 @@ def install_plugin(s: Session, name: str, repo: str, tag: str) -> str:
         if glob.glob(f"{src[0]}/*.lua"):
             raise ValueError("the plugin needs Lua, which is not available")
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        shutil.rmtree(f"{path}.tmp", ignore_errors=True)
         shutil.copytree(src[0], f"{path}.tmp")
         os.rename(f"{path}.tmp", path)
     log.info(f"Plugin {name} {tag} installed")

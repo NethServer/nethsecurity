@@ -4,7 +4,7 @@ ModSecurity v3 WAF for the nginx shipped with NethSecurity. Install `ns-waf`, it
 
 ## What's here
 
-- `packages/libmodsecurity`: the ModSecurity library, with yajl, libxml2, lmdb and curl (Lua and GeoIP/MaxMind are left out), plus `/etc/modsecurity/unicode.mapping`.
+- `packages/libmodsecurity`: the ModSecurity library, with yajl, libxml2 and curl (Lua, LMDB and GeoIP/MaxMind are left out), plus `/etc/modsecurity/unicode.mapping`.
 - `packages/ns-waf`: the configuration, the CRS updater and the nginx integration. It lives apart from the library because OpenWrt turns runtime dependencies into build order, and nginx has to build between the two.
 - `patches/feeds/packages/102-nginx-modsecurity.patch`: adds the `nginx-mod-modsecurity` module ([ModSecurity-nginx](https://github.com/owasp-modsecurity/ModSecurity-nginx)) to the upstream nginx package. (TODO: probably to move this line elsewhere?)
 
@@ -39,7 +39,7 @@ ModSecurity v3 WAF for the nginx shipped with NethSecurity. Install `ns-waf`, it
 - Plugins used by any profile are loaded once in the same rule set, each in its own rule ID range, in the CRS plugin order (`-config`, `-before`, CRS rules, `-after`). They start off and each profile turns on its own through `tx.<name>-plugin_enabled`. Two CRS versions can't run side by side: nginx refuses the duplicated rule IDs.
 - `/etc/init.d/ns-waf` runs `/usr/libexec/ns-waf-update` at boot, on install and on every `ns-waf` or `nginx` config reload. When a profile is in use it downloads the CRS and plugin versions asked for into `/etc/modsecurity/crs/<tag>/` and `/etc/modsecurity/plugins/<name>/<tag>/`, writes `/etc/modsecurity/main.conf` and `/etc/nginx/conf.d/modsecurity.conf`, and reloads nginx when something changed.
 - Every new configuration is tested with `nginx -t` first: if it fails the previous one is restored and the error logged. The versions in use and the previous ones are kept on disk, the rest removed. When a download fails the version in use stays.
-- A cron job checks for new `latest` and `lts` releases twice a day. The rules aren't part of the backup, after a sysupgrade they're downloaded again at boot.
+- A cron job checks for new `latest` and `lts` releases twice a day. The rules aren't part of the backup.
 - Rule matches go straight to syslog under the `modsecurity` app, one line per matched rule with its ID, message, matched data, URI and a `unique_id` shared by the lines of the same request. The reverse proxy is in `[hostname]` for domains and `[uri]` for paths on the default virtual host. ModSecurity logs matches through the nginx error log at `info` and blocks at `error`: `nginx-proxy-gen` sets an `info` error log on WAF locations, and the rsyslog rule renames the app, raises matches to `warning` and drops nginx's own `info` lines. From syslog they reach `/var/log/messages`, VictoriaLogs and any forwarder. The ModSecurity audit log is off.
 - With `engine 'On'`: 403 when the CRS anomaly score is exceeded, 400 when a request body can't be parsed.
 - Invalid profiles and exclusions are skipped and logged by `ns-waf-update`.
@@ -136,6 +136,23 @@ reload_config
 ```
 
 Raise `paranoia_level` only after that, one step at a time: every level adds rules and false positives, so go back to `DetectionOnly` and tune again before blocking.
+
+### Removing ns-waf
+
+Take the profile off every reverse proxy before removing the package, otherwise the `modsecurity` lines stay in the proxies and nginx, UI included, fails at its next restart:
+
+```
+for o in $(uci show nginx | grep -o '^nginx\.[^.]*\.uci_waf_profile'); do uci delete "$o"; done
+uci commit nginx
+reload_config
+apk del ns-waf
+```
+
+When installing ns-waf again on a unit whose reverse proxies still have `uci_waf_profile`, run `/etc/init.d/ns-reverse-proxy restart` to turn the WAF back on.
+
+### Upgrades and restores
+
+ns-waf isn't part of the image: after an upgrade the UI is unavailable for about a minute, until `ns-restore-extra-packages` installs ns-waf again. A backup with WAF profiles restored on a unit without ns-waf needs `apk add ns-waf`.
 
 ## Limitations
 

@@ -18,7 +18,7 @@ The `location` object can contain any `nginx` directive, plus the following spec
 - `uci_server`: it binds the location to a `server` object with the same name; if set to `_lan`,  the location will be added inside the default virtual host
 - `uci_description`: (optional) description of the rule, it's converted to a comment inside the configuration file
 - `allow`: (optional) an array of allowed IP addresses; if present, all other addresses will be automatically denied
-- `uci_waf_profile`: (optional) `ns-waf` profile checking the location, ignored when `ns-waf` isn't installed
+- `uci_waf_profile`: (optional) `ns-waf` profile checking the location, ignored when the ModSecurity nginx module (`nginx-mod-modsecurity`) isn't installed
 
 Any other `uci_*` option is skipped and not written as a directive.
 

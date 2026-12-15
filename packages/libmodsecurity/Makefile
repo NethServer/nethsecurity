@@ -28,7 +28,7 @@ define Package/libmodsecurity
   CATEGORY:=Libraries
   TITLE:=ModSecurity v3 web application firewall library
   URL:=https://github.com/owasp-modsecurity/ModSecurity
-  DEPENDS:=+libstdcpp +libpcre2 +yajl +libxml2 +lmdb +libcurl
+  DEPENDS:=+libstdcpp +libpcre2 +yajl +libxml2 +libcurl
 endef
 
 CONFIGURE_ARGS += \
@@ -37,7 +37,7 @@ CONFIGURE_ARGS += \
 	--with-pcre2=$(STAGING_DIR)/usr \
 	--with-yajl=$(STAGING_DIR)/usr \
 	--with-libxml=$(STAGING_DIR)/usr \
-	--with-lmdb=$(STAGING_DIR)/usr \
+	--without-lmdb \
 	--with-curl=$(STAGING_DIR)/usr \
 	--without-lua \
 	--without-maxmind \
