@@ -1,0 +1,314 @@
+diff --color -ruN a/Makefile b/Makefile
+--- a/Makefile	2026-12-16 10:27:48.349877673 +0100
++++ b/Makefile	2026-12-16 10:27:53.653847747 +0100
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ucode
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=https://github.com/jow-/ucode.git
+diff --color -ruN a/patches/140-source-close-the-file-of-a-source-after-its-compilation.patch b/patches/140-source-close-the-file-of-a-source-after-its-compilation.patch
+--- a/patches/140-source-close-the-file-of-a-source-after-its-compilation.patch	1970-01-01 01:00:00.000000000 +0100
++++ b/patches/140-source-close-the-file-of-a-source-after-its-compilation.patch	2026-12-16 10:27:53.652847753 +0100
+@@ -0,0 +1,298 @@
++From f473bdd4f95636583524a00a05665aae79e0d2db Mon Sep 17 00:00:00 2001
++From: Jo-Philipp Wich <jo@mein.io>
++Date: Tue, 8 Dec 2026 00:59:30 +0100
++Subject: [PATCH] source: close the file of a source after its compilation
++
++A source keeps its file open until the source is released, and a program
++holds its sources for as long as it lives. Each live program thus holds
++one open file per source file. Programs loaded at runtime by include(),
++render(), loadfile() or require() are only released by the garbage
++collector, so a loop of includes, or a large template render such as the
++fw4 ruleset, runs into the limit on open files before a collection runs.
++Processes that re-exec themselves, like rpcd on reload, additionally
++carry the files of the previous image along.
++
++After the compilation, the file only serves the text for error messages.
++Close it when the compilation of a program or of a statically imported
++module ends, and when the sources named by a precompiled program are
++loaded. Read the text for the error context again from the path of the
++source. The file can be gone or changed by then; the message then has no
++source context or shows the text of the current file. The file is opened
++again without blocking, so that a path replaced by a FIFO cannot stall
++an error report.
++
++include(), render() and static imports resolve to absolute paths. A
++source loaded by a relative path, e.g. by loadfile() or from the command
++line, is opened again relative to the current working directory; after a
++chdir() or chroot() its error context may be missing or show the text of
++another file. Buffer sources and files that cannot be positioned, like
++pipes, keep their file open as before. Mark source file handles
++close-on-exec as well.
++
++The layout of uc_source_t and the exported symbols are unchanged.
++
++This is a backport of the semantics of upstream commit 1dd1f88c
++("source: close the file of a source after its compilation"), which
++builds on a reworked source API.
++
++Ref: https://github.com/openwrt/openwrt/issues/24598
++Ref: https://github.com/openwrt/openwrt/issues/27149
++
++Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
++[Backported from openwrt/openwrt 3ba977cd0d to the ucode revision of
++v25.12.6, which has no precompiled module branch in
++uc_compiler_compile_module_source(); test case dropped]
++---
++diff --git c/compiler.c i/compiler.c
++index ea128df9..4b9627ed 100644
++--- c/compiler.c
+++++ i/compiler.c
++@@ -3333,7 +3333,7 @@ uc_compiler_compile_module_source(uc_compiler_t *compiler, uc_source_t *source,
++ 	};
++ 
++ 	size_t i, load_idx = 0, n_imports = 0;
++-	bool loaded = false;
+++	bool loaded = false, res;
++ 	uc_value_t *import;
++ 	ssize_t slot;
++ 
++@@ -3349,12 +3349,24 @@ uc_compiler_compile_module_source(uc_compiler_t *compiler, uc_source_t *source,
++ 	}
++ 
++ 	if (!loaded) {
+++		if (!uc_source_open(source)) {
+++			if (errp)
+++				xasprintf(errp, "Unable to open source file %s: %s\n",
+++					source->filename, strerror(errno));
+++
+++			return false;
+++		}
+++
++ 		load_idx = uc_program_function_id(compiler->program,
++ 			uc_program_function_last(compiler->program)) + 1;
++ 
++ 		source->exports.offset = (size_t)-1;
++ 
++-		if (!uc_compile_from_source(&config, source, compiler->program, errp))
+++		res = uc_compile_from_source(&config, source, compiler->program, errp);
+++
+++		uc_source_close(source);
+++
+++		if (!res)
++ 			return false;
++ 
++ 		source->exports.offset = uc_compiler_get_exportnum(compiler) - source->exports.count;
++@@ -3904,6 +3916,14 @@ uc_compile(uc_parse_config_t *config, uc_source_t *source, char **errp)
++ 	if (!config)
++ 		config = &uc_default_parse_config;
++ 
+++	if (!uc_source_open(source)) {
+++		if (errp)
+++			xasprintf(errp, "Unable to open source file %s: %s\n",
+++				source->filename, strerror(errno));
+++
+++		return NULL;
+++	}
+++
++ 	switch (uc_source_type_test(source)) {
++ 	case UC_SOURCE_TYPE_PLAIN:
++ 		prog = uc_compile_from_source(config, source, NULL, errp);
++@@ -3920,5 +3940,8 @@ uc_compile(uc_parse_config_t *config, uc_source_t *source, char **errp)
++ 		break;
++ 	}
++ 
+++	/* the file is only read again for the context of an error message */
+++	uc_source_close(source);
+++
++ 	return prog;
++ }
++diff --git c/include/ucode/source.h i/include/ucode/source.h
++index 92011d8d..5a5cef00 100644
++--- c/include/ucode/source.h
+++++ i/include/ucode/source.h
++@@ -49,6 +49,9 @@ uc_source_put(uc_source_t *source) {
++ 
++ __hidden uc_source_type_t uc_source_type_test(uc_source_t *source);
++ 
+++__hidden bool uc_source_open(uc_source_t *source);
+++__hidden void uc_source_close(uc_source_t *source);
+++
++ __hidden void uc_source_line_next(uc_source_t *source);
++ __hidden void uc_source_line_update(uc_source_t *source, size_t off);
++ 
++diff --git c/lib.c i/lib.c
++index 866f118c..8df34199 100644
++--- c/lib.c
+++++ i/lib.c
++@@ -125,16 +125,26 @@ source_filename(uc_source_t *src, uint32_t line)
++ bool
++ uc_source_context_format(uc_stringbuf_t *buf, uc_source_t *src, size_t off, bool compact)
++ {
+++	bool truncated, reopened;
++ 	size_t len, rlen;
++-	bool truncated;
++ 	char line[256];
++ 	long srcpos;
++ 	int eline;
++ 
+++	/* the file of a compiled source is closed, read it again by its path */
+++	reopened = !src->fp;
+++
+++	if (!uc_source_open(src))
+++		return false;
+++
++ 	srcpos = ftell(src->fp);
++ 
++-	if (srcpos == -1)
+++	if (srcpos == -1) {
+++		if (reopened)
+++			uc_source_close(src);
+++
++ 		return false;
+++	}
++ 
++ 	fseek(src->fp, 0, SEEK_SET);
++ 
++@@ -163,7 +173,10 @@ uc_source_context_format(uc_stringbuf_t *buf, uc_source_t *src, size_t off, bool
++ 		eline += !truncated;
++ 	}
++ 
++-	fseek(src->fp, srcpos, SEEK_SET);
+++	if (reopened)
+++		uc_source_close(src);
+++	else
+++		fseek(src->fp, srcpos, SEEK_SET);
++ 
++ 	return true;
++ }
++diff --git c/program.c i/program.c
++index 4a67377f..c78bd90a 100644
++--- c/program.c
+++++ i/program.c
++@@ -613,6 +613,9 @@ read_sourceinfo(uc_source_t *input, uint32_t flags, char **errp, uc_program_t *p
++ 					fprintf(stderr, "Unable to open source file %s: %s\n", path, strerror(errno));
++ 					source = uc_source_new_buffer(path, xstrdup(""), 0);
++ 				}
+++
+++				/* only needed for the context of error messages */
+++				uc_source_close(source);
++ 			}
++ 
++ 			if (!read_vector(input->fp, &source->lineinfo, "sourceinfo lineinfo", errp)) {
++diff --git c/source.c i/source.c
++index e23c24da..0ad3f85f 100644
++--- c/source.c
+++++ i/source.c
++@@ -16,11 +16,30 @@
++ 
++ #include <string.h>
++ #include <errno.h>
+++#include <fcntl.h>
+++#include <unistd.h>
++ 
++ #include "ucode/source.h"
++ #include "ucode/platform.h"
++ 
++ 
+++/* A file source is only read while it is compiled; afterwards, its text is
+++ * merely needed to show the context of an error. To not hold one open file
+++ * per loaded source for the lifetime of a program, the file is closed after
+++ * the compilation and opened again by its path when its text is needed.
+++ *
+++ * include(), render() and static imports use absolute paths. A source loaded
+++ * by a relative path is opened again relative to the current working
+++ * directory, so after a chdir() its error context may be missing or wrong.
+++ *
+++ * Buffer sources and files that cannot be positioned, like pipes, keep their
+++ * file open as before. */
+++static bool
+++uc_source_reopenable(uc_source_t *source)
+++{
+++	return (!source->buffer && source->filename);
+++}
+++
++ uc_source_t *
++ uc_source_new_file(const char *path)
++ {
++@@ -30,6 +49,9 @@ uc_source_new_file(const char *path)
++ 	if (!fp)
++ 		return NULL;
++ 
+++	/* keep the handle out of exec()ed images */
+++	fcntl(fileno(fp), F_SETFD, FD_CLOEXEC);
+++
++ 	src = xalloc(ALIGN(sizeof(*src)) + strlen(path) + 1);
++ 
++ 	src->header.type = UC_SOURCE;
++@@ -46,6 +68,55 @@ uc_source_new_file(const char *path)
++ 	return src;
++ }
++ 
+++/* Make sure that the file of a source is open, opening it again by its path
+++ * if it was closed after its compilation. The file is opened non-blocking,
+++ * so that a path which has been replaced by a FIFO in the meantime does not
+++ * stall the caller. */
+++bool
+++uc_source_open(uc_source_t *source)
+++{
+++	int fd;
+++
+++	if (source->fp)
+++		return true;
+++
+++	if (!uc_source_reopenable(source)) {
+++		errno = EBADF;
+++
+++		return false;
+++	}
+++
+++	fd = open(source->filename, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+++
+++	if (fd == -1)
+++		return false;
+++
+++	source->fp = fdopen(fd, "rb");
+++
+++	if (!source->fp) {
+++		close(fd);
+++
+++		return false;
+++	}
+++
+++	return true;
+++}
+++
+++/* Close the file of a source that can be opened again by its path. */
+++void
+++uc_source_close(uc_source_t *source)
+++{
+++	if (!source || !source->fp || !uc_source_reopenable(source))
+++		return;
+++
+++	/* the content of a pipe cannot be read again */
+++	if (lseek(fileno(source->fp), 0, SEEK_CUR) == -1)
+++		return;
+++
+++	fclose(source->fp);
+++	source->fp = NULL;
+++}
+++
++ uc_source_t *
++ uc_source_new_buffer(const char *name, char *buf, size_t len)
++ {
++diff --git c/types.c i/types.c
++index 24f4c028..608ad452 100644
++--- c/types.c
+++++ i/types.c
++@@ -370,7 +370,10 @@ ucv_free(uc_value_t *uv, bool retain)
++ 
++ 		uc_vector_clear(&source->lineinfo);
++ 		uc_vector_clear(&source->exports);
++-		fclose(source->fp);
+++
+++		if (source->fp)
+++			fclose(source->fp);
+++
++ 		free(source->buffer);
++ 		break;
++ 	}
