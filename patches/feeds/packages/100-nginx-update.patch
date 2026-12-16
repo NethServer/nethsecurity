@@ -22,9 +22,8 @@ index ef90c525d..8dc700605 100644
    CATEGORY:=Network
    SUBMENU:=Web Servers/Proxies
    TITLE:=Support file for Nginx
--  URL:=http://nginx.org/
+   URL:=http://nginx.org/
 -  DEPENDS:=+uwsgi +uwsgi-luci-support +nginx +nginx-mod-ubus
-+  URL:=https://nginx.org/
 +  DEPENDS:=nginx +uwsgi +uwsgi-luci-support +nginx-mod-ubus
  endef
  
@@ -49,7 +48,7 @@ index ef90c525d..8dc700605 100644
 +  SOURCE_DATE:=2025-01-05
 +  SOURCE_VERSION:=b61ba37b3666b386c7a6d83fbcdf6ca3377395a1
 +  URL:=https://github.com/wargio/naxsi.git
-+  MIRROR_HASH:=2b8bf06f8e4cee95e287158c193c4930deab097bf1491c03a95dd8b0c2682d4c
++  MIRROR_HASH:=c2f60a0f21a43aabfe4fda8665e2ef23bccc9dd73b202fad64e4212584982995
    PROTO:=git
  endef
  
