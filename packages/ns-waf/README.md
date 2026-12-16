@@ -4,7 +4,7 @@ ModSecurity v3 WAF for the nginx shipped with NethSecurity. Install `ns-waf`, it
 
 ## What's here
 
-- `packages/libmodsecurity`: the ModSecurity library, with yajl, libxml2 and curl (Lua, LMDB and GeoIP/MaxMind are left out), plus `/etc/modsecurity/unicode.mapping`.
+- `packages/libmodsecurity`: the ModSecurity library, with yajl, libxml2 and curl (Lua, LMDB and GeoIP/MaxMind are left out), plus `/etc/modsecurity/unicode.mapping`. Lua would only enable three CRS plugins: `antivirus` needs ClamAV and LuaSocket, `fake-bot` needs LuaSocket and does a reverse DNS lookup per request, and `body-decompress` doesn't work with ModSecurity v3.
 - `packages/ns-waf`: the configuration, the CRS updater and the nginx integration. It lives apart from the library because OpenWrt turns runtime dependencies into build order, and nginx has to build between the two.
 - `patches/feeds/packages/102-nginx-modsecurity.patch`: adds the `nginx-mod-modsecurity` module ([ModSecurity-nginx](https://github.com/owasp-modsecurity/ModSecurity-nginx)) to the upstream nginx package. (TODO: probably to move this line elsewhere?)
 
