@@ -13,11 +13,26 @@ import json
 import os
 import subprocess
 
-from euci import EUci
+from euci import EUci, UciExceptionNotFound
 
 from nethsec import utils, firewall
 
 # Generic
+
+def _clean_description(description):
+    description = (description or '').strip()
+    if len(description) > 64:
+        raise utils.ValidationError('description', 'description_too_long', description)
+    return description
+
+def _set_description(uci, id, description):
+    if description:
+        uci.set('objects', id, 'ns_description', description)
+    else:
+        try:
+            uci.delete('objects', id, 'ns_description')
+        except UciExceptionNotFound:
+            pass
 
 def is_object_id(id):
     """
@@ -242,7 +257,7 @@ def get_domain_set_total_chars(name: str, unique_domains: list[str]):
     total_chars += len(name)  # domain set name
     return total_chars
 
-def add_domain_set(uci, name: str, family: str, domains: list[str], timeout: int = 660) -> str:
+def add_domain_set(uci, name: str, family: str, domains: list[str], timeout: int = 660, description: str = "") -> str:
     """
     Add domain set to objects config.
 
@@ -252,6 +267,7 @@ def add_domain_set(uci, name: str, family: str, domains: list[str], timeout: int
         family: can be `ipv4` or `ipv6`
         domains: a list of valid DNS names
         timeout: the timeout in seconds for the DNS resolution, default is `660` seconds
+        description: optional description, max 64 chars
 
     Returns:
         id of domain set config that was added
@@ -265,6 +281,7 @@ def add_domain_set(uci, name: str, family: str, domains: list[str], timeout: int
         raise utils.ValidationError('family', 'invalid_family', family)
     if timeout < 0:
         raise utils.ValidationError('timeout', 'invalid_timeout', timeout)
+    description = _clean_description(description)
 
     # remove duplicated domains
     unique_domains = list(dict.fromkeys(domains))
@@ -277,6 +294,8 @@ def add_domain_set(uci, name: str, family: str, domains: list[str], timeout: int
     uci.set('objects', id, 'family', family)
     uci.set('objects', id, 'timeout', timeout)
     uci.set('objects', id, 'domain', unique_domains)
+    if description:
+        uci.set('objects', id, 'ns_description', description)
     uci.save('objects')
 
     # create ipset inside dhcp config
@@ -300,7 +319,7 @@ def add_domain_set(uci, name: str, family: str, domains: list[str], timeout: int
     uci.save('firewall')
     return id
 
-def edit_domain_set(uci, id: str, name: str, family: str, domains: list[str], timeout: int = 660) -> str:
+def edit_domain_set(uci, id: str, name: str, family: str, domains: list[str], timeout: int = 660, description: str | None = None) -> str:
     """
     Edit domain set in objects config.
 
@@ -311,6 +330,7 @@ def edit_domain_set(uci, id: str, name: str, family: str, domains: list[str], ti
         family: can be `ipv4` or `ipv6`
         domains: a list of valid DNS names
         timeout: the timeout in seconds for the DNS resolution, default is `660` seconds
+        description: optional description, max 64 chars; `None` keeps the current one, empty removes it
 
     Returns:
         id of domain set config that was edited
@@ -323,6 +343,8 @@ def edit_domain_set(uci, id: str, name: str, family: str, domains: list[str], ti
         raise utils.ValidationError('family', 'invalid_family', family)
     if timeout < 0:
         raise utils.ValidationError('timeout', 'invalid_timeout', timeout)
+    if description is not None:
+        description = _clean_description(description)
 
     # remove duplicated domains
     unique_domains = list(dict.fromkeys(domains))
@@ -333,6 +355,8 @@ def edit_domain_set(uci, id: str, name: str, family: str, domains: list[str], ti
     uci.set('objects', id, 'family', family)
     uci.set('objects', id, 'timeout', timeout)
     uci.set('objects', id, 'domain', unique_domains)
+    if description is not None:
+        _set_description(uci, id, description)
     uci.save('objects')
 
     # update ipset inside dhcp config
@@ -399,6 +423,7 @@ def list_domain_sets(uci, used_info = True) -> list:
         if uci.get('objects', section) == 'domain':
             rule = uci.get_all('objects', section)
             rule['id'] = section
+            rule['description'] = rule.pop('ns_description', '')
             rule['type'] = 'domain_set'
             rule['subtype'] = 'domain_set'
             if used_info:
@@ -483,7 +508,7 @@ def _validate_host_set_ipaddr_v6(ipaddr: str):
             raise utils.ValidationError('ipaddr', 'invalid_ipaddr', ipaddr)
     return True
 
-def add_host_set(uci, name: str, family: str, ipaddrs: list[str]) -> str:
+def add_host_set(uci, name: str, family: str, ipaddrs: list[str], description: str = "") -> str:
     """
     Add host set to objects config.
 
@@ -492,6 +517,7 @@ def add_host_set(uci, name: str, family: str, ipaddrs: list[str]) -> str:
         name: name of host set
         family: can be `ipv4` or `ipv6`
         ipaddrs: a list of IP addresses
+        description: optional description, max 64 chars
 
     Returns:
         id of host set config that was added
@@ -501,6 +527,7 @@ def add_host_set(uci, name: str, family: str, ipaddrs: list[str]) -> str:
     # check name contains only number and letters
     if not name.isalnum():
         raise utils.ValidationError('name', 'invalid_name', name)
+    description = _clean_description(description)
     for ipaddr in ipaddrs:
         _validate_host_set_ipaddr(uci, '', ipaddr, family)
     id = utils.get_random_id()
@@ -508,10 +535,12 @@ def add_host_set(uci, name: str, family: str, ipaddrs: list[str]) -> str:
     uci.set('objects', id, 'name', name)
     uci.set('objects', id, 'family', family)
     uci.set('objects', id, 'ipaddr', ipaddrs)
+    if description:
+        uci.set('objects', id, 'ns_description', description)
     uci.save('objects')
     return id
 
-def edit_host_set(uci, id: str, name: str, family: str, ipaddrs: list[str]) -> str:
+def edit_host_set(uci, id: str, name: str, family: str, ipaddrs: list[str], description: str | None = None) -> str:
     """
     Edit host set in objects config.
 
@@ -521,6 +550,7 @@ def edit_host_set(uci, id: str, name: str, family: str, ipaddrs: list[str]) -> s
         name: name of host set
         family: can be `ipv4` or `ipv6`
         ipaddrs: a list of IP addresses
+        description: optional description, max 64 chars; `None` keeps the current one, empty removes it
 
     Returns:
         id of host set config that was edited
@@ -529,11 +559,15 @@ def edit_host_set(uci, id: str, name: str, family: str, ipaddrs: list[str]) -> s
         raise utils.ValidationError("id", "host_set_does_not_exists", id)
     if len(name) > 16:
         raise utils.ValidationError('name', 'name_too_long', name)
+    if description is not None:
+        description = _clean_description(description)
     for ipaddr in ipaddrs:
         _validate_host_set_ipaddr(uci, f'objects/{id}', ipaddr, family)
     uci.set('objects', id, 'name', name)
     uci.set('objects', id, 'family', family)
     uci.set('objects', id, 'ipaddr', ipaddrs)
+    if description is not None:
+        _set_description(uci, id, description)
     uci.save('objects')
     return id
 
@@ -588,6 +622,7 @@ def list_host_sets(uci, used_info = True) -> list:
         if uci.get('objects', section) == 'host':
             rule = uci.get_all('objects', section)
             rule['id'] = section
+            rule['description'] = rule.pop('ns_description', '')
             rule['singleton'] = is_singleton_host_set(uci, f'objects/{section}')
             if rule['singleton']:
                 # set subtype to CIDR, range or host
