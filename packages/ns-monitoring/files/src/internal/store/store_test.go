@@ -110,6 +110,33 @@ func TestCounters(t *testing.T) {
 	}
 }
 
+func TestRollupBatch(t *testing.T) {
+	s := open(t)
+	// Two flows of one device to the same endpoint, then a second batch in the same buckets.
+	batches := [][]flows.Event{
+		{
+			flow("a", "aa:aa:aa:aa:aa:aa", "192.168.1.10", 1000),
+			flow("b", "aa:aa:aa:aa:aa:aa", "192.168.1.10", 1000),
+			stats("a", 15_000, 10, 100),
+			stats("b", 15_000, 20, 200),
+		},
+		{stats("a", 30_000, 1, 1)},
+	}
+	for _, b := range batches {
+		if err := s.Write(t.Context(), b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, table := range []string{"traffic_1m", "device_traffic_1m", "application_traffic_1h"} {
+		if n := count(t, s, `SELECT count(*) FROM `+table); n != 1 {
+			t.Errorf("%s rows = %d, want 1", table, n)
+		}
+		if n := count(t, s, `SELECT sum(local_bytes) * 1000 + sum(other_bytes) FROM `+table); n != 31_301 {
+			t.Errorf("%s totals = %d, want 31301", table, n)
+		}
+	}
+}
+
 func TestPrune(t *testing.T) {
 	s := open(t)
 	now := time.UnixMilli(400 * 24 * 3600_000)
