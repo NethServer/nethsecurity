@@ -229,6 +229,39 @@ def test_edit_host_set(u):
     assert u.get("objects", id, "name") == "myhostset3b"
     assert u.get_all("objects", id, "ipaddr") == ("1.1.1.1", "2.2.2.2")
 
+def test_host_set_description(u):
+    id = objects.add_host_set(u, "desc1", "ipv4", ["1.2.3.4"], "my description")
+    assert u.get("objects", id, "ns_description") == "my description"
+    # edit without description keeps it
+    objects.edit_host_set(u, id, "desc1", "ipv4", ["1.2.3.5"])
+    assert u.get("objects", id, "ns_description") == "my description"
+    objects.edit_host_set(u, id, "desc1", "ipv4", ["1.2.3.5"], "changed")
+    assert u.get("objects", id, "ns_description") == "changed"
+    # empty string removes the option
+    objects.edit_host_set(u, id, "desc1", "ipv4", ["1.2.3.5"], "")
+    assert u.get("objects", id, "ns_description", default=None) is None
+    id2 = objects.add_host_set(u, "desc2", "ipv4", ["1.2.3.4"])
+    assert u.get("objects", id2, "ns_description", default=None) is None
+    with pytest.raises(ValidationError):
+        objects.add_host_set(u, "desc3", "ipv4", ["1.2.3.4"], "x" * 65)
+    with pytest.raises(ValidationError):
+        objects.edit_host_set(u, id, "desc1", "ipv4", ["1.2.3.5"], "x" * 65)
+    sets = {s["id"]: s for s in objects.list_host_sets(u)}
+    assert sets[id]["description"] == ""
+    objects.edit_host_set(u, id, "desc1", "ipv4", ["1.2.3.5"], "again")
+    assert {s["id"]: s for s in objects.list_host_sets(u)}[id]["description"] == "again"
+
+def test_domain_set_description(u):
+    id = objects.add_domain_set(u, "ddesc1", "ipv4", ["example.org"], 600, "my description")
+    assert u.get("objects", id, "ns_description") == "my description"
+    objects.edit_domain_set(u, id, "ddesc1", "ipv4", ["example.org"], 600)
+    assert u.get("objects", id, "ns_description") == "my description"
+    objects.edit_domain_set(u, id, "ddesc1", "ipv4", ["example.org"], 600, "")
+    assert u.get("objects", id, "ns_description", default=None) is None
+    with pytest.raises(ValidationError):
+        objects.add_domain_set(u, "ddesc2", "ipv4", ["example.org"], 600, "x" * 65)
+    assert {s["id"]: s for s in objects.list_domain_sets(u)}[id]["description"] == ""
+
 def test_delete_host_set(u):
     with pytest.raises(ValidationError):
         objects.delete_host_set(u, "notpresent")
@@ -248,7 +281,7 @@ def test_is_used_host_set(u):
 
 def test_list_host_sets(u):
     sets = objects.list_host_sets(u)
-    assert len(sets) == 10
+    assert len(sets) == 12
 
 def test_is_singleton_host_set(u):
     id1 = objects.add_host_set(u, "myhostset", "ipv4", ["1.2.3.4", "5.6.7.8"])

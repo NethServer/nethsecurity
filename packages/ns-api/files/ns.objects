@@ -20,13 +20,15 @@ if cmd == 'list':
         'add-domain-set': {
             'name': 'str',
             'family': 'str',
-            'domain': []
+            'domain': [],
+            'description': 'str'
         },
         'edit-domain-set': {
             'id': 'str',
             'name': 'str',
             'family': 'str',
-            'domain': []
+            'domain': [],
+            'description': 'str'
         },
         'delete-domain-set': {
             'id': 'str'
@@ -34,13 +36,15 @@ if cmd == 'list':
         'add-host-set': {
             'name': 'str',
             'family': 'str',
-            'ipaddr': []
+            'ipaddr': [],
+            'description': 'str'
         },
         'edit-host-set': {
             'id': 'str',
             'name': 'str',
             'family': 'str',
-            'ipaddr': []
+            'ipaddr': [],
+            'description': 'str'
         },
         'delete-host-set': {
             'id': 'str'
@@ -60,10 +64,10 @@ elif cmd == 'call':
         else:
             data = json.JSONDecoder().decode(sys.stdin.read())
         if action == 'add-domain-set':
-            id = objects.add_domain_set(e_uci, data['name'], data['family'], data['domain'], 1800)
+            id = objects.add_domain_set(e_uci, data['name'], data['family'], data['domain'], 1800, data.get('description', ''))
             print(json.dumps({'id': id}))
         elif action == 'edit-domain-set':
-            id = objects.edit_domain_set(e_uci, data['id'], data['name'], data['family'], data['domain'], 1800)
+            id = objects.edit_domain_set(e_uci, data['id'], data['name'], data['family'], data['domain'], 1800, data.get('description'))
             print(json.dumps({'id': id}))
         elif action == 'delete-domain-set':
             used, matches = objects.is_used_object(e_uci, data['id'])
@@ -72,10 +76,10 @@ elif cmd == 'call':
             objects.delete_domain_set(e_uci, data['id'])
             print(json.dumps({'message': 'success'}))
         elif action == 'add-host-set':
-            id = objects.add_host_set(e_uci, data['name'], data['family'], data['ipaddr'])
+            id = objects.add_host_set(e_uci, data['name'], data['family'], data['ipaddr'], data.get('description', ''))
             print(json.dumps({'id': id}))
         elif action == 'edit-host-set':
-            id = objects.edit_host_set(e_uci, data['id'], data['name'], data['family'], data['ipaddr'])
+            id = objects.edit_host_set(e_uci, data['id'], data['name'], data['family'], data['ipaddr'], data.get('description'))
             print(json.dumps({'id': id}))
         elif action == 'delete-host-set':
             used, matches = objects.is_used_object(e_uci, data['id'])
