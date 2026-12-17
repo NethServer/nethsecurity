@@ -253,17 +253,21 @@ func (s *Store) write(ctx context.Context, events []flows.Event) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	sums := map[rollupKey]traffic{}
 	for i := range events {
 		ev := &events[i]
 		switch ev.Type {
 		case flows.TypeFlow:
 			err = s.writeFlow(ctx, tx, ev)
 		case flows.TypeStats, flows.TypePurge:
-			err = writeCounters(ctx, tx, ev)
+			err = writeCounters(ctx, tx, ev, sums)
 		}
 		if err != nil {
 			return fmt.Errorf("write %s %s: %w", ev.Type, ev.Digest, err)
 		}
+	}
+	if err := writeRollups(ctx, tx, sums); err != nil {
+		return err
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -360,7 +364,21 @@ func (s *Store) writeFlow(ctx context.Context, tx *sql.Tx, ev *flows.Event) erro
 	return nil
 }
 
-func writeCounters(ctx context.Context, tx *sql.Tx, ev *flows.Event) error {
+// rollupKey is one row of a traffic table: prefix is "", "device_" or "application_", tier indexes trafficTables,
+// id is the endpoint or device id and application is set for application tables only.
+type rollupKey struct {
+	prefix      string
+	tier        int
+	ts          int64
+	id          int64
+	application string
+}
+
+type traffic struct {
+	localBytes, otherBytes, localPackets, otherPackets int64
+}
+
+func writeCounters(ctx context.Context, tx *sql.Tx, ev *flows.Event, sums map[rollupKey]traffic) error {
 	var flowID, endpointID, deviceID int64
 	var application string
 	err := tx.QueryRowContext(ctx, `SELECT f.id, f.endpoint_id, e.device_id, e.application FROM flows f
@@ -399,22 +417,42 @@ func writeCounters(ctx context.Context, tx *sql.Tx, ev *flows.Event) error {
 		return fmt.Errorf("sample: %w", err)
 	}
 
-	for _, t := range trafficTables {
+	for tier, t := range trafficTables {
 		ts := ev.Time - ev.Time%t.bucket
-		_, err = tx.ExecContext(ctx, fmt.Sprintf(upsertTraffic, t.name),
-			ts, endpointID, c.LocalBytes, c.OtherBytes, c.LocalPackets, c.OtherPackets)
-		if err != nil {
-			return fmt.Errorf("%s: %w", t.name, err)
+		for _, k := range []rollupKey{
+			{prefix: "", tier: tier, ts: ts, id: endpointID},
+			{prefix: "device_", tier: tier, ts: ts, id: deviceID},
+			{prefix: "application_", tier: tier, ts: ts, application: application},
+		} {
+			sum := sums[k]
+			sum.localBytes += c.LocalBytes
+			sum.otherBytes += c.OtherBytes
+			sum.localPackets += c.LocalPackets
+			sum.otherPackets += c.OtherPackets
+			sums[k] = sum
 		}
-		_, err = tx.ExecContext(ctx, fmt.Sprintf(upsertDeviceTraffic, t.name),
-			ts, deviceID, c.LocalBytes, c.OtherBytes, c.LocalPackets, c.OtherPackets, 0)
-		if err != nil {
-			return fmt.Errorf("device_%s: %w", t.name, err)
+	}
+	return nil
+}
+
+// writeRollups upserts the batch's sums, once per traffic table row.
+func writeRollups(ctx context.Context, tx *sql.Tx, sums map[rollupKey]traffic) error {
+	for k, v := range sums {
+		table := k.prefix + trafficTables[k.tier].name
+		var err error
+		switch k.prefix {
+		case "":
+			_, err = tx.ExecContext(ctx, fmt.Sprintf(upsertTraffic, trafficTables[k.tier].name),
+				k.ts, k.id, v.localBytes, v.otherBytes, v.localPackets, v.otherPackets)
+		case "device_":
+			_, err = tx.ExecContext(ctx, fmt.Sprintf(upsertDeviceTraffic, trafficTables[k.tier].name),
+				k.ts, k.id, v.localBytes, v.otherBytes, v.localPackets, v.otherPackets, 0)
+		case "application_":
+			_, err = tx.ExecContext(ctx, fmt.Sprintf(upsertApplicationTraffic, trafficTables[k.tier].name),
+				k.ts, k.application, v.localBytes, v.otherBytes, v.localPackets, v.otherPackets)
 		}
-		_, err = tx.ExecContext(ctx, fmt.Sprintf(upsertApplicationTraffic, t.name),
-			ts, application, c.LocalBytes, c.OtherBytes, c.LocalPackets, c.OtherPackets)
 		if err != nil {
-			return fmt.Errorf("application_%s: %w", t.name, err)
+			return fmt.Errorf("%s: %w", table, err)
 		}
 	}
 	return nil
