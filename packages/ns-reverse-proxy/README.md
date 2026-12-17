@@ -34,6 +34,16 @@ option set '$upstream server.nethserver.org'
 option proxy_pass 'https://$upstream'
 ```
 
+With a variable, nginx sends any path in `proxy_pass` in place of the whole request URI, so `https://$upstream/` would
+forward every request as `/`. Keep `proxy_pass` without a path and move the path to a `rewrite` placed after `set`,
+since `break` stops the `set` directives that follow it:
+```
+option resolver '127.0.0.1'
+option set '$upstream server.nethserver.org'
+option proxy_pass 'https://$upstream'
+option rewrite '^/test/(.*)$ /app/$1 break'
+```
+
 ### Path rules
 
 Example of a path rule for the default virtual host:
