@@ -63,9 +63,11 @@ place when netifyd stops, `queue flags bypass` lets packets through.
 
 Per chain it short-circuits, in order: `lo`, `ct state untracked`, the `nfq_bypass_v4`/`nfq_bypass_v6`
 sets, then `ct packets > 32` — because the agent only inspects the first 32 packets of a flow
-(`max_detection_pkts` in the profile), so queueing the rest is pure overhead. `nfq_input` additionally
-skips `ct direction reply` when the `output` chain is absent, so the firewall's own DNS responses and ping
-replies don't get attributed as remote traffic.
+(`max_detection_pkts` in the profile), so queueing the rest is pure overhead. The `input` and `output`
+values of `firewall_traffic` select connections, not hooks: connections to the firewall have their requests
+on the input hook and their answers on the output hook, connections from it the opposite. So both
+`nfq_input` and `nfq_output` exist when either is selected, and each skips the `ct direction` that belongs
+to the unselected one.
 
 Consequence for capture-side changes: a "bypass" at the nfqueue layer means *not analysed at all* — no
 telemetry, no flow record, invisible in ns-flows. That is a different thing from exempting traffic from
@@ -77,8 +79,9 @@ Section `ns_config 'config'` (NethSecurity's own; the upstream `netifyd` section
 
 - `bypassv4` / `bypassv6` — list. Each entry is an address or CIDR, optionally `addr | description`;
   the description becomes an nftables per-element `comment`.
-- `firewall_traffic` — list of `input`, `output`, `forward`: which capture chains exist. Missing or
-  all-invalid falls back to all three, with a warning. Invalid values are skipped with a warning.
+- `firewall_traffic` — list of `input`, `output`, `forward`: which connections are captured. Missing or
+  all-invalid falls back to `input` and `forward`, with a warning: `input` is there to see what touches
+  the firewall, its own traffic is opt-in. Invalid values are skipped with a warning.
 
 Apply with `uci commit netifyd && reload_config` (the init script's `reload_service` re-runs
 `ns-netifyd-configure`, then signals the agent).
