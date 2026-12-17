@@ -58,7 +58,7 @@ tar xzf "$archive"
 cd $work_dir
 
 # Execute all scripts
-for f in $(find /usr/share/ns-migration/ -type f)
+for f in $(find /usr/share/ns-migration/ -type f | sort)
 do
     if [ -x "$f" ]; then
         echo "$f" $quiet $maps "$tmp_dir/export" | tee -a "$log"

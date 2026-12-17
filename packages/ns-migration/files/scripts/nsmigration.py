@@ -5,9 +5,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 
+import re
 import json
 import argparse
 from euci import EUci
+from nethsec import objects, utils
 
 # Global print function
 vprint = print
@@ -63,3 +65,49 @@ def remap(hwaddr, network_map):
         return network_map[hwaddr]
     except:
         return hwaddr
+
+#
+# Return the ns_description of a migrated NS7 object: '<key>' or '<key> - <description>', max 64 chars
+#
+def object_description(key, description):
+    description = re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", description or "").strip()
+    if description and description.lower() != key.lower():
+        return f"{key} - {description}"[:64]
+    return key[:64]
+
+#
+# Return True if section objects.<oid> is the host set migrated from the NS7 object <key>
+#
+def object_owned(u, oid, key):
+    try:
+        desc = u.get("objects", oid, "ns_description", default="")
+        owned = desc == key[:64] or desc.startswith(f"{key} - "[:64])
+        return u.get("objects", oid, default=None) == "host" and owned
+    except Exception:
+        return False
+
+#
+# Return the NethSecurity reference ('objects/<id>', 'dhcp/<id>' or 'users/<id>' for 'vpn-rw-<user>') of a NS7 object '<type>;<key>', or None
+#
+def object_ref(u, ref):
+    try:
+        (otype, key) = ref.split(";", 1)
+        oid = utils.get_id(key)
+        types = ("host", "host-group", "cidr", "iprange")
+        if otype in types and object_owned(u, oid, key):
+            return f"objects/{oid}"
+        dtype = u.get("dhcp", oid, default=None)
+        dname = u.get("dhcp", oid, "name", default=None)
+        if otype == "host" and dtype in ("host", "domain") and dname == key:
+            return f"dhcp/{oid}"
+        if otype == "host" and key.startswith("vpn-rw-"):
+            # link only to a unique name: NS7 users of other domains lose @domain
+            users = []
+            for user in objects.list_vpn_users(u):
+                if user["name"] == key[len("vpn-rw-"):]:
+                    users.append(user)
+            if len(users) == 1:
+                return users[0]["id"]
+    except Exception:
+        pass
+    return None
