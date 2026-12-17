@@ -1,0 +1,2 @@
+config crs 'crs'
+	option version 'latest'
