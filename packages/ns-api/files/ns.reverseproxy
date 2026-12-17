@@ -112,6 +112,9 @@ def __parse_proxy_pass(e_uci, location):
             path = '/'
         else:
             path = ''
+        rewrite = e_uci.get('nginx', location, 'rewrite', default='')
+        if rewrite:
+            path = rewrite.split(' ')[1].removesuffix('$1')
 
         host = ''
         for set in e_uci.get('nginx', location, 'set', dtype=str, list=True):
