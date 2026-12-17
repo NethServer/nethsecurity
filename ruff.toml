@@ -1,0 +1,80 @@
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-2.0-only
+#
+
+required-version = "==0.17.6"
+# Python of the OpenWrt release in OWRT_VERSION: update it with OWRT_VERSION
+target-version = "py313"
+line-length = 120
+
+# Existing files that don't pass the checks yet: remove a file from the list once it does
+extend-exclude = [
+    "packages/netifyd/files/usr/sbin/ns-netifyd-configure.py",
+    "packages/ns-api/files/libexec/ns-livetrace.py",
+    "packages/ns-api/files/misc/wireguard-migrate.py",
+    "packages/ns-api/files/post-commit/clear-user-tokens.py",
+    "packages/ns-api/files/post-commit/reload-ipsets.py",
+    "packages/ns-api/files/post-commit/restart-cron.py",
+    "packages/ns-api/files/post-commit/restart-wireguard.py",
+    "packages/ns-api/files/post-commit/update-address-groups.py",
+    "packages/ns-api/files/post-commit/update-timezone.py",
+    "packages/ns-api/files/pre-commit/clean-network.py",
+    "packages/ns-api/files/pre-commit/fix-redirect-reflections.py",
+    "packages/ns-api/files/pre-commit/update-objects.py",
+    "packages/ns-binding/files/ns-binding.py",
+    "packages/ns-dpi/files/dpi-data-update.py",
+    "packages/ns-dpi/files/dpi-license-update.py",
+    "packages/ns-dpi/files/dpi-update.py",
+    "packages/ns-migration/files/scripts/nsmigration.py",
+    "packages/ns-threat_shield/files/adblock-devices-migrate.py",
+    "packages/ns-threat_shield/files/adjust-banip.py",
+    "packages/ns-threat_shield/files/adjust-fail2ban.py",
+    "packages/ns-threat_shield/files/configure-adblock-devices.py",
+    "packages/ns-threat_shield/files/configure-banip-wans.py",
+    "packages/python3-nethsec/setup.py",
+    "packages/python3-nethsec/src/nethsec/conntrack/__init__.py",
+    "packages/python3-nethsec/src/nethsec/dpi/__init__.py",
+    "packages/python3-nethsec/src/nethsec/firewall/__init__.py",
+    "packages/python3-nethsec/src/nethsec/__init__.py",
+    "packages/python3-nethsec/src/nethsec/inventory/__init__.py",
+    "packages/python3-nethsec/src/nethsec/ipsec/__init__.py",
+    "packages/python3-nethsec/src/nethsec/ldif/__init__.py",
+    "packages/python3-nethsec/src/nethsec/mwan/__init__.py",
+    "packages/python3-nethsec/src/nethsec/objects/__init__.py",
+    "packages/python3-nethsec/src/nethsec/ovpn/__init__.py",
+    "packages/python3-nethsec/src/nethsec/reverse_proxy/__init__.py",
+    "packages/python3-nethsec/src/nethsec/snort/__init__.py",
+    "packages/python3-nethsec/src/nethsec/users/__init__.py",
+    "packages/python3-nethsec/src/nethsec/utils/__init__.py",
+    "packages/python3-nethsec/tests/test_conntrack.py",
+    "packages/python3-nethsec/tests/test_dpi.py",
+    "packages/python3-nethsec/tests/test_firewall.py",
+    "packages/python3-nethsec/tests/test_inventory.py",
+    "packages/python3-nethsec/tests/test_ipsec.py",
+    "packages/python3-nethsec/tests/test_mwan.py",
+    "packages/python3-nethsec/tests/test_objects.py",
+    "packages/python3-nethsec/tests/test_ovpn.py",
+    "packages/python3-nethsec/tests/test_users.py",
+    "packages/python3-nethsec/tests/test_utils.py",
+    "packages/victoria-logs/files/ns-logs.py",
+    "scripts/send_call_for_qa.py",
+    "tools/cleanup/cleanup.py",
+    "tools/netifyd-update/netifyd-update.py",
+    "tools/release-changes.py",
+]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "W605", "I", "UP", "B", "RUF100"]
+
+[lint.per-file-ignores]
+# ns.commit exec()s these hooks with `changes` already defined
+"packages/ns-api/files/pre-commit/*.py" = ["F821"]
+"packages/ns-api/files/post-commit/*.py" = ["F821"]
+"packages/ns-threat_shield/files/adjust-banip.py" = ["F821"]
+"packages/ns-threat_shield/files/adjust-fail2ban.py" = ["F821"]
+"packages/ns-threat_shield/files/configure-banip-wans.py" = ["F821"]
+"packages/ns-threat_shield/files/configure-adblock-devices.py" = ["F821"]
+
+[format]
+exclude = ["*.md"]
