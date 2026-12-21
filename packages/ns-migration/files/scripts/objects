@@ -1,0 +1,147 @@
+#!/usr/bin/python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-2.0-only
+#
+
+import ipaddress
+import re
+
+import nsmigration
+from nethsec import utils
+from nethsec.objects import get_object_ips, list_vpn_users
+
+TYPES = ("host", "host-group", "cidr", "iprange")
+
+
+def shorten(clean, size):
+    return clean if len(clean) <= size else clean[: size - 8] + clean[-8:]
+
+
+def make_name(key, taken):
+    clean = re.sub(r"[^A-Za-z0-9]", "", key) or "obj"
+    name = shorten(clean, 16)
+    counter = 2
+    while name.lower() in taken:
+        name = shorten(clean, 16 - len(str(counter))) + str(counter)
+        counter += 1
+    return name
+
+
+def check_address(otype, value):
+    if not isinstance(value, str):
+        raise ValueError(f"invalid address {value}")
+    if otype == "host":
+        ipaddress.IPv4Address(value)
+    elif otype == "cidr":
+        return str(ipaddress.IPv4Network(value, strict=False))
+    else:
+        (start, end) = value.split("-")
+        if ipaddress.IPv4Address(start) > ipaddress.IPv4Address(end):
+            raise ValueError(f"invalid range {value}")
+    return value
+
+
+def resolves_to(u, ref, ip):
+    try:
+        return get_object_ips(u, ref) == [ip]
+    except Exception:
+        return False
+
+
+def get_ipaddr(u, o):
+    if o["type"] != "host-group":
+        ipaddr = [check_address(o["type"], v) for v in o["ipaddr"]]
+        if ipaddr != o["ipaddr"]:
+            nsmigration.vprint(f"Normalized address of {o['key']}: {ipaddr}")
+        return ipaddr
+    ipaddr = []
+    for m in o.get("members") or []:
+        ref = nsmigration.object_ref(u, f"host;{m.get('key') or ''}")
+        # keep the reference only if it has the exported address
+        if ref and m.get("ip") and not resolves_to(u, ref, m["ip"]):
+            ref = None
+        if ref is None and m.get("ip"):
+            try:
+                ref = check_address("host", m["ip"])
+            except ValueError:
+                pass
+        if ref:
+            ipaddr.append(ref)
+        else:
+            nsmigration.vprint(f"Skipping member {m.get('key')} of {o['key']}")
+    return ipaddr
+
+
+# Return True if a member of host set objects.<oid> points to an entry that no longer exists
+def has_missing_member(u, oid):
+    for member in u.get("objects", oid, "ipaddr", list=True, default=[]):
+        if "/" in member and not member[0].isdigit():
+            (config, section) = member.split("/", 1)
+            if u.get(config, section, default=None) is None:
+                return True
+    return False
+
+
+(u, data, nmap) = nsmigration.init("objects.json")
+
+taken = set()
+try:
+    for section in u.get_all("objects"):
+        taken.add(u.get("objects", section, "name", default="").lower())
+except Exception:
+    pass
+
+objects = data.get("objects") if isinstance(data, dict) else []
+objects = objects if isinstance(objects, list) else []
+groups = [o for o in objects if isinstance(o, dict) and o.get("type") == "host-group"]
+for o in [o for o in objects if o not in groups] + groups:
+    try:
+        key = o["key"]
+        if not key or o["type"] not in TYPES:
+            raise ValueError("unsupported object")
+        oid = utils.get_id(key)
+        if nsmigration.object_owned(u, oid, key):
+            if o["type"] == "host-group" and has_missing_member(u, oid):
+                # members point to entries recreated by this import, like VPN users
+                ipaddr = get_ipaddr(u, o)
+                if ipaddr:
+                    nsmigration.vprint(f"Updating members of object {key}: {oid}")
+                    u.set("objects", oid, "ipaddr", ipaddr)
+                    continue
+            nsmigration.vprint(f"Skipping object {key}: {oid} already exists")
+            continue
+        if u.get("objects", oid, default=None):
+            nsmigration.vprint(f"Skipping object {key}: {oid} used by another object")
+            continue
+        ipaddr = get_ipaddr(u, o)
+        # a vpn-rw-<user> host with the user's IP is the VPN user itself
+        ref = nsmigration.object_ref(u, f"host;{key}") if o["type"] == "host" else None
+        if ref and ref.startswith("users/") and get_object_ips(u, ref) == ipaddr:
+            nsmigration.vprint(f"Linking object {key} to VPN user {key[7:]}")
+            continue
+        if not ref and o["type"] == "host" and key.startswith("vpn-rw-"):
+            same = [v for v in list_vpn_users(u) if v["name"] == key[7:]]
+            if len(same) > 1:
+                nsmigration.vprint(
+                    f"Not linking object {key}: {len(same)} VPN users named {key[7:]}"
+                )
+        if not ipaddr:
+            nsmigration.vprint(f"Skipping object {key}: no address")
+            continue
+        name = make_name(key, taken)
+        description = nsmigration.object_description(key, o.get("description"))
+        nsmigration.vprint(f"Creating object {oid} ({name})")
+        u.set("objects", oid, "host")
+        u.set("objects", oid, "name", name)
+        u.set("objects", oid, "family", "ipv4")
+        u.set("objects", oid, "ipaddr", ipaddr)
+        u.set("objects", oid, "ns_description", description)
+        taken.add(name.lower())
+    except Exception as e:
+        key = o.get("key") if isinstance(o, dict) else o
+        nsmigration.vprint(f"Skipping object {key}: invalid ({e!r})")
+
+# Save configuration
+u.commit("objects")
