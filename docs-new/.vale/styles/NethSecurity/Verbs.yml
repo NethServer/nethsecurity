@@ -1,0 +1,13 @@
+# Verbs from the Nebula glossary: https://nethesis.github.io/nebula-design-system/glossary.json
+extends: substitution
+message: "Use '%s' instead of '%s'."
+level: warning
+ignorecase: true
+swap:
+  modify: edit or change
+  activate: enable
+  deactivate: disable
+  log in: sign in
+  log out: sign out
+  alarm: alert
+  system ID: system key

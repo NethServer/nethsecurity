@@ -1,0 +1,12 @@
+# Voice and tone from the Nebula writing guidelines
+extends: existence
+message: "Avoid '%s': address the reader directly and keep a calm tone."
+level: warning
+ignorecase: true
+tokens:
+  - oops
+  - awesome
+  - congratulations
+  - the user must
+  - the user should
+  - the user needs to
