@@ -7,12 +7,12 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libmodsecurity
 # renovate: datasource=github-releases depName=owasp-modsecurity/ModSecurity
-PKG_VERSION:=3.0.17
+PKG_VERSION:=3.0.19
 PKG_RELEASE:=1
 
 PKG_SOURCE:=modsecurity-v$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/owasp-modsecurity/ModSecurity/releases/download/v$(PKG_VERSION)/
-PKG_HASH:=f283b33d5c21130fd3a15c84a93a1abe12bd1949edaf44288b12af571b671a50
+PKG_HASH:=4e8f62b55980e8fc922750878105be7720a8f3286faafa57a2bf8c3f5a68dc81
 PKG_BUILD_DIR:=$(BUILD_DIR)/modsecurity-v$(PKG_VERSION)
 
 PKG_LICENSE:=Apache-2.0

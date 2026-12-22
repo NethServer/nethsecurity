@@ -15,10 +15,10 @@
  endef
  
 +define Download/nginx-mod-modsecurity
-+  SOURCE_DATE:=2025-05-21
-+  SOURCE_VERSION:=3f4b57df10ce43b1f1c722141f7621dc64838be8
++  SOURCE_DATE:=2026-12-21
++  SOURCE_VERSION:=a09a58221eff802d6afd61665fa248cc20a74152
 +  URL:=https://github.com/owasp-modsecurity/ModSecurity-nginx.git
-+  MIRROR_HASH:=6cbfedda5f1ba3404486d764c956819a6ba59792fd64ead9b4cafbda710db6ef
++  MIRROR_HASH:=211e04508ed73685a65f1eefd35e5a96de66295eccc83cc263574c629a365ea8
 +  PROTO:=git
 +endef
 +

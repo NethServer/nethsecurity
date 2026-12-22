@@ -2,7 +2,7 @@ Use Lua 5.1 even when LuaJIT is staged, LuaJIT doesn't look for LuaSocket in /us
 
 --- a/configure
 +++ b/configure
-@@ -10369,7 +10369,7 @@
+@@ -10372,7 +10372,7 @@
  
  if test -n "${PKG_CONFIG}"; then
      _msc_pkg_name=""
