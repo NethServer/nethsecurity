@@ -39,6 +39,16 @@ data = json.loads(info_result.stdout)
 data['scheduled_update'] = json.loads(update_result.stdout).get('scheduledAt', -1)
 data['version_update'] = json.loads(update_result.stdout).get('lastVersion')
 
+# automatic system updates are optional, a failure must not block the other info
+try:
+    automatic_updates_result = subprocess.run(['/usr/libexec/rpcd/ns.update', 'call', 'get-automatic-system-updates'],
+                                              check=True, capture_output=True, text=True)
+    automatic_updates = json.loads(automatic_updates_result.stdout)
+    if 'error' not in automatic_updates:
+        data['automatic_system_updates'] = automatic_updates
+except (subprocess.CalledProcessError, json.JSONDecodeError) as e:
+    print('Cannot read automatic system updates: %s' % e)
+
 # making a curl request due to `requests` missing from python modules
 curl_opts = ['-s', '-S', '-L', '--retry', '3', '--retry-max-time', '60']
 if tls_verify == '0':
