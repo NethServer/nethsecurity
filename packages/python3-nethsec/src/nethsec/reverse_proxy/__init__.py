@@ -14,6 +14,7 @@ Be careful when using them in other contexts.
 
 import ipaddress
 import os
+import re
 import subprocess
 
 from euci import EUci
@@ -40,12 +41,21 @@ def set_proxy_pass(e_uci, location, proxy_pass):
         path = ''
 
     try:
+        e_uci.delete('nginx', location, 'rewrite')
+    except Exception:
+        pass
+    try:
         ipaddress.ip_address(address)
         e_uci.set('nginx', location, 'proxy_pass', proxy_pass)
     except ValueError:
         e_uci.set('nginx', location, 'resolver', '127.0.0.1')
         e_uci.set('nginx', location, 'set', [f'$upstream {address}'])
-        e_uci.set('nginx', location, 'proxy_pass', f'{prefix}://$upstream{path}')
+        # with a variable, proxy_pass would send its path in place of every request URI
+        e_uci.set('nginx', location, 'proxy_pass', f'{prefix}://$upstream')
+        if path:
+            # must come after set: break stops the rewrite module directives that follow
+            location_path = e_uci.get('nginx', location, 'location')
+            e_uci.set('nginx', location, 'rewrite', f'^{re.escape(location_path)}(.*)$ {path}$1 break')
 
 
 def create_location(e_uci, uci_server, location, proxy_pass, domain='', allow=None):
