@@ -218,16 +218,20 @@ def get_pci_info():
     # fields:   bus class vendor:device revision
     pci = {}
     if os.path.isdir('/proc/bus/pci'):
-        for line in _run("lspci -n").split("\n"):
+        for line in _run("lspci -n").splitlines():
             revision = ''
             fields = line.split(" ", maxsplit=4)
-            (vendor, device) = fields[2].split(":")
-            if len(fields) > 3:
+            if len(fields) < 3 or ":" not in fields[2]:
+                continue
+            (vendor, device) = fields[2].split(":", maxsplit=1)
+            if len(fields) > 4:
                 revision = fields[4]
             pci[fields[0]] = {"class_id": fields[1].rstrip(":"), "vendor_id": vendor, "device_id": device, "revision": revision.strip(')')}
 
         # lspci -mm: 00:00.0 "Host bridge" "Intel Corporation" "82G33/G31/P35/P31 Express DRAM Controller" -p00 "Red Hat, Inc." "QEMU Virtual Machine"
-        for fields in csv.reader(_run("lspci -mm").split("\n"), delimiter=' ', quotechar='"'):
+        for fields in csv.reader(_run("lspci -mm").splitlines(), delimiter=' ', quotechar='"'):
+            if len(fields) < 4 or fields[0] not in pci:
+                continue
             pci[fields[0]]['class_name'] = fields[1].strip('"')
             pci[fields[0]]['vendor_name'] = fields[2]
             pci[fields[0]]['device_name'] = fields[3]
