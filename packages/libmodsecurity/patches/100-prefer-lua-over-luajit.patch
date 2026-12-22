@@ -1,0 +1,13 @@
+Use Lua 5.1 even when LuaJIT is staged, LuaJIT doesn't look for LuaSocket in /usr/lib/lua
+
+--- a/configure
++++ b/configure
+@@ -10372,7 +10372,7 @@
+ 
+ if test -n "${PKG_CONFIG}"; then
+     _msc_pkg_name=""
+-    for _msc_p in lua55 lua5.5 lua-5.5 lua54 lua5.4 lua-5.4 lua53 lua5.3 lua-5.3 lua52 lua5.2 lua-5.2 lua51 lua5.1 lua-5.1 luajit lua; do
++    for _msc_p in lua55 lua5.5 lua-5.5 lua54 lua5.4 lua-5.4 lua53 lua5.3 lua-5.3 lua52 lua5.2 lua-5.2 lua51 lua5.1 lua-5.1 lua; do
+         if test -n ""; then
+             if ${PKG_CONFIG} --exists "${_msc_p} >= " 2>/dev/null; then
+                 _msc_pkg_name="${_msc_p}"
