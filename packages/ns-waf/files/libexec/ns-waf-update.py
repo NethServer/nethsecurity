@@ -134,9 +134,6 @@ def install_plugin(s: Session, name: str, repo: str, tag: str) -> str:
         src = glob.glob(f"{tmp_dir}/*/plugins")
         if not src:
             raise ValueError("no plugins folder in the release")
-        # libmodsecurity is built without Lua
-        if glob.glob(f"{src[0]}/*.lua"):
-            raise ValueError("the plugin needs Lua, which is not available")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         shutil.rmtree(f"{path}.tmp", ignore_errors=True)
         shutil.copytree(src[0], f"{path}.tmp")
@@ -191,6 +188,10 @@ def install_rules(u: EUci, old_main_conf: str):
         version = u.get("ns-waf", section, "version", default="latest")
         if not PLUGIN_NAME.fullmatch(name) or not GITHUB_REPO.fullmatch(repo) or not TAG.fullmatch(version):
             log.error(f"Plugin '{section}' skipped: invalid name '{name}', repo '{repo}' or version '{version}'")
+            continue
+        # ModSecurity v3 can't parse its rules, nginx would refuse the whole configuration
+        if name == "body-decompress":
+            log.error(f"Plugin '{section}' skipped: {name} doesn't work with ModSecurity v3")
             continue
         try:
             plugins[section] = (name, install_plugin(s, name, repo, plugin_tag(s, repo, version)))

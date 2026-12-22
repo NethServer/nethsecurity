@@ -20,7 +20,7 @@ define Package/ns-waf
   CATEGORY:=NethSecurity
   TITLE:=ModSecurity web application firewall for nginx
   URL:=https://github.com/NethServer/nethsecurity/
-  DEPENDS:=+nginx-mod-modsecurity +python3-requests +python3-uci
+  DEPENDS:=+nginx-mod-modsecurity +luasocket +python3-requests +python3-uci
   PKGARCH:=all
 endef
 

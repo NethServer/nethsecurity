@@ -4,7 +4,7 @@ ModSecurity v3 WAF for the nginx shipped with NethSecurity. Install `ns-waf`, it
 
 ## What's here
 
-- `packages/libmodsecurity`: the ModSecurity library, with yajl, libxml2 and curl (Lua, LMDB and GeoIP/MaxMind are left out), plus `/etc/modsecurity/unicode.mapping`. Lua would only enable three CRS plugins: `antivirus` needs ClamAV and LuaSocket, `fake-bot` needs LuaSocket and does a reverse DNS lookup per request, and `body-decompress` doesn't work with ModSecurity v3.
+- `packages/libmodsecurity`: the ModSecurity library, with yajl, libxml2, curl and Lua 5.1 (LMDB and GeoIP/MaxMind are left out), plus `/etc/modsecurity/unicode.mapping`. Lua and LuaSocket are there for the CRS plugins that need them.
 - `packages/ns-waf`: the configuration, the CRS updater and the nginx integration. It lives apart from the library because OpenWrt turns runtime dependencies into build order, and nginx has to build between the two.
 - `patches/feeds/packages/102-nginx-modsecurity.patch`: adds the `nginx-mod-modsecurity` module ([ModSecurity-nginx](https://github.com/owasp-modsecurity/ModSecurity-nginx)) to the upstream nginx package. (TODO: probably to move this line elsewhere?)
 
@@ -31,7 +31,7 @@ ModSecurity v3 WAF for the nginx shipped with NethSecurity. Install `ns-waf`, it
   	option target 'ARGS:id'
   ```
   - `crs`: the CRS used by every profile. `version` is `latest` (default), `lts` (the newest release of the [LTS line](https://github.com/coreruleset/coreruleset/blob/main/SECURITY.md)) or an exact version like `4.25.1`.
-  - `plugin`: a [CRS plugin](https://github.com/coreruleset/plugin-registry) from GitHub. `name` is the plugin name as in its files and `-plugin_enabled` variable, `repo` its GitHub repository, `version` is `latest` (default, the latest release) or a tag like `v1.2.0`. Plugins needing Lua (`antivirus`, `body-decompress`, `fake-bot`) are skipped, libmodsecurity is built without it.
+  - `plugin`: a [CRS plugin](https://github.com/coreruleset/plugin-registry) from GitHub. `name` is the plugin name as in its files and `-plugin_enabled` variable, `repo` its GitHub repository, `version` is `latest` (default, the latest release) or a tag like `v1.2.0`. `fake-bot` does DNS lookups that block the nginx worker on every request claiming to be a known crawler, so it needs a fast DNS. `antivirus` needs a reachable ClamAV. `body-decompress` is skipped, it doesn't work with ModSecurity v3.
   - `profile`: the section name is the profile name, letters, digits and `_` only. `engine` is `On` (blocks) or `DetectionOnly` (only logs, the default). `paranoia_level` is the CRS paranoia level, `1` (default) to `4`. `list plugin` names the `plugin` sections the profile uses.
   - `exclusion`: tunes a CRS rule for a profile. Without `target` the rule is off for the profile, with `target` (a collection with an optional key, like `ARGS:id` or `REQUEST_COOKIES:session`) the rule ignores only that.
   - The profile goes on the reverse proxy `location` in `/etc/config/nginx` as `option uci_waf_profile`, see [Usage](#usage).
