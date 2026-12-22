@@ -36,6 +36,10 @@ const (
 	subnetsInterval = time.Minute
 	pruneInterval   = 5 * time.Minute
 	shutdownTimeout = 5 * time.Second
+	// netifyd posts one record per request, so writes are queued and committed together.
+	writeInterval = time.Second
+	writeBatch    = 5000
+	queueSize     = 1024
 )
 
 func main() {
@@ -76,8 +80,15 @@ func run(addr, dbPath string, maxSize int64, logger *slog.Logger) error {
 		})
 	})
 
+	queue := make(chan []flows.Event, queueSize)
+	written := make(chan struct{})
+	go func() {
+		writer(queue, st, logger)
+		close(written)
+	}()
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /flows", handleFlows(logger, tracker, st))
+	mux.HandleFunc("POST /flows", handleFlows(logger, tracker, queue))
 	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 
 	// Before serving, or the first flows of LAN hosts would make IP-keyed devices.
@@ -99,11 +110,55 @@ func run(addr, dbPath string, maxSize int64, logger *slog.Logger) error {
 	}
 	stop()
 	wg.Wait()
+	// Only a clean Shutdown waits for the handlers, otherwise one could still send on the closed queue.
+	if err == nil {
+		close(queue)
+		<-written
+	}
 	return err
 }
 
-func handleFlows(logger *slog.Logger, tracker *flows.Tracker, st *store.Store) http.HandlerFunc {
+// writer stores the queued events in one transaction a second, or as soon as writeBatch are waiting,
+// and writes what is left once the queue is closed.
+func writer(queue <-chan []flows.Event, st *store.Store, logger *slog.Logger) {
+	// Not the run context: the last batch is written after it is canceled.
+	ctx := context.Background()
+	ticker := time.NewTicker(writeInterval)
+	defer ticker.Stop()
+
+	var batch []flows.Event
+	flush := func() {
+		if len(batch) == 0 {
+			return
+		}
+		start := time.Now()
+		if err := st.Write(ctx, batch); err != nil {
+			logger.ErrorContext(ctx, "failed to write to sqlite", slog.Any("error", err), slog.Int("events", len(batch)))
+		}
+		logger.DebugContext(ctx, "wrote", slog.Int("events", len(batch)), slog.Duration("duration", time.Since(start)))
+		batch = batch[:0]
+	}
+
+	for {
+		select {
+		case events, ok := <-queue:
+			if !ok {
+				flush()
+				return
+			}
+			batch = append(batch, events...)
+			if len(batch) >= writeBatch {
+				flush()
+			}
+		case <-ticker.C:
+			flush()
+		}
+	}
+}
+
+func handleFlows(logger *slog.Logger, tracker *flows.Tracker, queue chan<- []flows.Event) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodySize))
 		if err != nil {
 			logger.WarnContext(r.Context(), "failed to read body", slog.Any("error", err))
@@ -126,14 +181,17 @@ func handleFlows(logger *slog.Logger, tracker *flows.Tracker, st *store.Store) h
 		}
 
 		events := tracker.Handle(records)
-		// shortcut: written while netifyd waits, move to a queue if POSTs slow down.
-		if err := st.Write(r.Context(), events); err != nil {
-			logger.ErrorContext(r.Context(), "failed to write to sqlite", slog.Any("error", err))
+		decoded := time.Now()
+		if len(events) > 0 {
+			// Blocks netifyd while the writer is behind and the queue is full.
+			queue <- events
 		}
 		logger.DebugContext(r.Context(), "received",
 			slog.Int("bytes", len(body)),
 			slog.Int("records", len(records)),
 			slog.Int("events", len(events)),
+			slog.Duration("decode", decoded.Sub(start)),
+			slog.Duration("queue", time.Since(decoded)),
 			slog.String("head", string(body[:min(len(body), 300)])))
 		w.WriteHeader(http.StatusOK)
 	}
