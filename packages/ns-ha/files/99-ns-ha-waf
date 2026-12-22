@@ -1,0 +1,17 @@
+#!/bin/sh
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-2.0-only
+#
+
+# Sync the WAF rules on clusters created before ns-ha supported ns-waf
+
+sync_list="$(uci -q get keepalived.ha_peer.sync_list)"
+
+if [ -n "$sync_list" ] && ! echo "$sync_list" | grep -qw '/etc/modsecurity'; then
+    uci add_list keepalived.ha_peer.sync_list=/etc/modsecurity
+    uci commit keepalived
+fi
+
+exit 0

@@ -1,0 +1,18 @@
+#!/bin/sh
+
+# shellcheck source=/dev/null
+. /lib/functions/keepalived/hotplug.sh
+. /lib/functions/keepalived/ns.sh
+
+ns_ha_chain_is_stale && exit 0
+
+set_service_name ns-waf
+
+# The backup node has no Internet access, it gets the rules from the primary
+if [ "$ACTION" == "NOTIFY_BACKUP" ] || [ "$ACTION" == "NOTIFY_SYNC" ]; then
+    update_cron "disable" "ns-waf-update"
+elif [ "$ACTION" == "NOTIFY_MASTER" ]; then
+    update_cron "enable" "ns-waf-update"
+fi
+
+keepalived_hotplug

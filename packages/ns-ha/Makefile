@@ -69,6 +69,7 @@ define Package/ns-ha/install
 	$(INSTALL_DATA) ./files/600-snort $(1)/etc/hotplug.d/keepalived
 	$(INSTALL_DATA) ./files/600-acme $(1)/etc/hotplug.d/keepalived
 	$(INSTALL_DATA) ./files/700-nginx $(1)/etc/hotplug.d/keepalived
+	$(INSTALL_DATA) ./files/700-ns-waf $(1)/etc/hotplug.d/keepalived
 	$(INSTALL_DATA) ./files/800-adblock $(1)/etc/hotplug.d/keepalived
 	$(INSTALL_DATA) ./files/800-banip $(1)/etc/hotplug.d/keepalived
 	$(INSTALL_DATA) ./files/810-fail2ban $(1)/etc/hotplug.d/keepalived
@@ -93,6 +94,7 @@ define Package/ns-ha/install
 	$(INSTALL_BIN) ./files/conntrackd.sh $(1)/usr/libexec/
 	$(INSTALL_BIN) ./files/ns-rsync.sh $(1)/usr/libexec/
 	$(INSTALL_BIN) ./files/99-ns-ha-tmpfs $(1)/etc/uci-defaults
+	$(INSTALL_BIN) ./files/99-ns-ha-waf $(1)/etc/uci-defaults
 endef
 
 $(eval $(call BuildPackage,ns-ha))

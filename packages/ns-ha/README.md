@@ -45,6 +45,7 @@ The following features are supported:
 - Threat shield IP (banip, fail2ban)
 - Threat shield DNS (adblock)
 - Reverse proxy (nginx)
+- Web application firewall (ns-waf), which must be installed on both nodes: without it nginx doesn't start on the backup node
 - ACME certificates
 - Users and objects database
 - Netmap
@@ -619,7 +620,7 @@ before VPNs restore.
 Executed on the backup node during normal operation or when the primary node recovers:
 - Disables non-essential services to prevent conflicts with the primary
 - Keeps WireGuard interfaces, IPsec interfaces, and routes in disabled state
-- Disables cron jobs including subscription heartbeat, inventory, phonehome, remote reports, and backups
+- Disables cron jobs including subscription heartbeat, inventory, phonehome, remote reports, backups, and WAF rules updates
 
 ### Network Interface Management
 
