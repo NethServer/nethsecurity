@@ -143,6 +143,8 @@ mssfix="$(uci -q get ${UCI_CONF}.config.mssfix)"
 if [ -n "${tun_mtu}" ] && [ -n "${mssfix}" ]; then
     echo "tun-mtu ${tun_mtu}" >> ${CONFIG_FILE}
     echo "mssfix ${mssfix}" >> ${CONFIG_FILE}
+    # controller always pushes its own tun-mtu: ignore it, otherwise it overrides the local one
+    echo 'pull-filter ignore "tun-mtu"' >> ${CONFIG_FILE}
 else
     echo "mtu-test" >> ${CONFIG_FILE}
 fi
