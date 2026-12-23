@@ -5125,7 +5125,6 @@ Configure automatic system (image) updates. On the chosen days, at a random time
 the unit checks if a newer image is available and, if so, installs it and reboots.
 The schedule is applied immediately, without `ns.commit`: it is saved as the cron job that runs
 `/usr/libexec/ns-api/automatic-system-update`, removed when automatic system updates are disabled.
-If the unit is connected to a controller, the new configuration is sent to it.
 ```
 api-cli ns.update set-automatic-system-updates --data '{"enabled": true, "days": [0, 6], "hour": 3}'
 ```
