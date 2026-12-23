@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=netifyd
-NETIFYD_VERSION:=5.2.18
+NETIFYD_VERSION:=5.2.20
 PKG_VERSION:=$(NETIFYD_VERSION)
 PKG_RELEASE:=1
 PKG_MAINTAINER:=Darryl Sokoloski <darryl@egloo.ca>

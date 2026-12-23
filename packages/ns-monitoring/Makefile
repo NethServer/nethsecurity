@@ -33,6 +33,13 @@ GO_PKG_INSTALL_BIN_PATH:=/usr/sbin
 include $(INCLUDE_DIR)/package.mk
 include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
+# ns-flows and ns-stats come from the external repo, ns-monitoring from files/src
+define Build/Compile
+	$(call GoPackage/Build/Compile)
+	cd ./files/src && $(GO_PKG_VARS) go build $(GO_PKG_INSTALL_ARGS) \
+		-o $(GO_PKG_BUILD_BIN_DIR)/ns-monitoring ./cmd/ns-monitoring
+endef
+
 define Package/ns-monitoring
 	SECTION:=base
 	CATEGORY:=NethServer
@@ -56,6 +63,7 @@ define Package/ns-monitoring/install
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/ns-flows.init $(1)/etc/init.d/ns-flows
 	$(INSTALL_BIN) ./files/ns-stats.init $(1)/etc/init.d/ns-stats
+	$(INSTALL_BIN) ./files/ns-monitoring.initd $(1)/etc/init.d/ns-monitoring
 	# startup and crons
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_BIN) ./files/99-ns-stats $(1)/etc/uci-defaults/99-ns-stats
@@ -70,6 +78,10 @@ define Package/ns-monitoring/install
 	$(INSTALL_CONF) ./files/netifyd/plugins.d/10-ns-stats.conf $(1)/etc/netifyd/plugins.d/10-ns-stats.conf
 	$(INSTALL_CONF) ./files/netifyd/netify-ns-stats-proc.json $(1)/etc/netifyd/netify-ns-stats-proc.json
 	$(INSTALL_CONF) ./files/netifyd/netify-ns-stats-sink.json $(1)/etc/netifyd/netify-ns-stats-sink.json
+	## ns-monitoring
+	$(INSTALL_CONF) ./files/netifyd/plugins.d/10-ns-monitoring.conf $(1)/etc/netifyd/plugins.d/10-ns-monitoring.conf
+	$(INSTALL_CONF) ./files/netifyd/netify-ns-monitoring-proc.json $(1)/etc/netifyd/netify-ns-monitoring-proc.json
+	$(INSTALL_CONF) ./files/netifyd/netify-ns-monitoring-sink.json $(1)/etc/netifyd/netify-ns-monitoring-sink.json
 	# additional binaries
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) ./files/ns-stats-cleanup $(1)/usr/bin/ns-stats-cleanup
