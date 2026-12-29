@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import urllib.error
@@ -282,6 +283,8 @@ def show(args, filters):
     if sys.stdout.isatty():
         pager = subprocess.Popen(["less", "-F"], stdin=subprocess.PIPE, text=True)
         out = pager.stdin
+        # Ctrl+C is for less: exiting here would leave it running on the shell's terminal
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
     fd = out.fileno()
     try:
         for row in records(args, filters):
