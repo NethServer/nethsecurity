@@ -25,7 +25,7 @@ ns-import -m 'ae:12:3b:19:0a:2a=0b:64:31:69:ae:8a' export.tar.gz
 
 The `ns-import` will:
 - explode the archive inside a temporary directory
-- invoke all the scripts inside `/usr/share/firewall-import/` directory
+- invoke all the scripts inside `/usr/share/ns-migration/` directory
 - pass the temporary directory as argument to each script
 
 Scripts can also be invoked manually after extracting the archive.
@@ -33,7 +33,7 @@ Example:
 ```
 cd /tmp
 tar xvzf export.tar.gz
-/usr/share/firewall-import/network /tmp/export
+/usr/share/ns-migration/20network /tmp/export
 ```
 
 The `ns-import` script is verbose by default, use the `-q` option to suppress output to standard output.
@@ -121,6 +121,46 @@ The `routes` script will import:
 
 - all static routes
 
+## Objects
+
+The `objects` script will import NS7 firewall objects as host sets:
+
+| NS7 object  | NethSecurity host set                                   |
+|-------------|---------------------------------------------------------|
+| Host        | one IP address                                          |
+| CIDR subnet | one network, `10.1.1.5/24` is saved as `10.1.1.0/24`    |
+| IP range    | one range `start-end`                                   |
+| Host group  | references to the migrated hosts                        |
+
+The script is installed as `45objects`: it runs after `dhcp` and `dns` and before `rules` and `redirects`.
+Import scripts run in name order.
+
+The following NS7 objects will not be imported:
+
+- MAC addresses: a rule with a MAC address as source keeps it in the `src_mac` option,
+  a rule with a MAC address as destination is skipped and listed in the skipped rules of the export
+- time conditions
+- services
+- zones
+
+Differences since NS7:
+
+- names allow only letters and digits, up to 16 characters: other characters are removed,
+  a longer name keeps the first 8 and the last 8 characters, a number is added if two objects get the same name
+- the host set description contains the full NS7 name, followed by the NS7 description
+  if it differs from the name, e.g. `cidr1 - cidr 1 my`; a description equal to the name ignoring case is not repeated
+- accented text in names and descriptions needs an export made with the updated NS7 package
+- a host group member that is a DHCP reservation, a DNS record or an OpenVPN user points to it, if it was migrated;
+  otherwise its IP address is used
+- objects without addresses, like empty groups, are not imported
+- if two NS7 names differ only by symbols, like `a-b` and `a_b`, the second object is skipped
+  and the rules using it keep the IP addresses
+- hosts of OpenVPN users (`vpn-rw-<user>`) are not imported: rules, port forwards and host groups use the migrated
+  OpenVPN user instead; if the user was not migrated, has a different IP address or its name is not unique, the host
+  becomes a normal host set
+
+Archives exported before objects support are imported as before, without objects.
+
 ## Port forwarding
 
 The `redirect` script will import:
@@ -135,6 +175,7 @@ Differences since NS7:
 - port forwards with multiple ports will be split into multiple redirects
 - the `blue` and `orange` hairpin zones are renamed to `guest` and `dmz`, like the zones themselves
 - VPN zones (`rwopenvpn`, `openvpn`, `ipsec`) are not added as hairpin zones: reflection on them requires an explicit subnet
+- the destination stays linked to the migrated object only if it is a single host (host, DHCP reservation, DNS record, OpenVPN user) with exactly the exported IP address, otherwise the IP address is kept
 
 ## Firewall rules
 
@@ -149,6 +190,7 @@ The following NS7 features are still not imported:
 Differences since NS7:
 
 - zones are migrated as CIDR networks
+- source and destination objects stay linked to the migrated objects (see [Objects](#objects)) when the object holds exactly the addresses of the NS7 rule, otherwise the IP addresses are kept
 - rules using non-existing zones will be disabled
 - wan interfaces will accept extra traffic:
 

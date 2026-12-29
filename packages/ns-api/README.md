@@ -8462,6 +8462,7 @@ Response example:
         "www.nethsecurity.org",
         "www.nethserver.org"
       ],
+      "description": "Company websites",
       "family": "ipv4",
       "id": "ns_71b3a490",
       "matches": [],
@@ -8474,6 +8475,7 @@ Response example:
 ```
 
 If `used` field is `true` the domain set is used and the `matches` field will contain the list of matched records where the domain set is used.
+The `description` field is an empty string when the domain set has no description.
 
 ### list-hosts
 
@@ -8493,6 +8495,7 @@ Response example:
         "1.2.3.4"
       ],
       "id": "objects/ns_04fadb5c",
+      "description": "",
       "singleton": true,
       "subtype": "host",
       "used": true,
@@ -8509,6 +8512,7 @@ Response example:
         "objects/ns_04fadb5c"
       ],
       "id": "objects/ns_3cf75e0e",
+      "description": "Office servers",
       "singleton": false,
       "subtype": "host_set",
       "used": false,
@@ -8532,12 +8536,16 @@ Response example:
 
 Available subtypes are `host`, `cidr`, `range`, `dhcp_static_lease`, `dns_record`, `host_set`, `vpn_user`.
 
+Host sets have a `description` field, an empty string when the host set has no description.
+
 ### add-domain-set
 
 Create a new domain set:
 ```
-api-cli ns.objects add-domain-set --data '{"name": "myset", "domain": ["www.nethsecurity.org", "www.nethserver.org"], "family": "ipv4"}'
+api-cli ns.objects add-domain-set --data '{"name": "myset", "domain": ["www.nethsecurity.org", "www.nethserver.org"], "family": "ipv4", "description": "Company websites"}'
 ```
+
+The `description` field is optional, up to 64 characters.
 
 Response example:
 ```json
@@ -8547,13 +8555,16 @@ Response example:
 It can raise the following validation errors:
 - `invalid_family` if the family is not `ipv4` or `ipv6`
 - `name_too_long`: if the length of `name` is greater than 16 characters
+- `description_too_long` if the length of `description` is greater than 64 characters
 
 ### edit-domain-set
 
 Edit an existing domain set:
 ```
-api-cli ns.objects edit-domain-set --data '{"id": "ns_71b3a490", "name": "myset_new", "domain": ["www.test.org", "www.nethserver.org"], "family": "ipv4"}'
+api-cli ns.objects edit-domain-set --data '{"id": "ns_71b3a490", "name": "myset_new", "domain": ["www.test.org", "www.nethserver.org"], "family": "ipv4", "description": "Company websites"}'
 ```
+
+The `description` field is optional, up to 64 characters: if it is missing the current description is kept, an empty string removes it.
 
 Response example:
 ```json
@@ -8563,6 +8574,7 @@ Response example:
 It can raise the following validation errors:
 - `invalid_family` if the family is not `ipv4` or `ipv6`
 - `name_too_long`: if the length of `name` is greater than 16 characters
+- `description_too_long` if the length of `description` is greater than 64 characters
 - `domain_set_does_not_exists` if the domain set does not exist
 
 ### delete-domain-set
@@ -8588,8 +8600,10 @@ It can raise the following validation errors:
 
 Create a new host set:
 ```
-api-cli ns.objects add-host-set --data '{"name": "myset", "family": "ipv4", "ipaddr": ["1.2.3.4", "objects/ns_04fadb5c"]}'
+api-cli ns.objects add-host-set --data '{"name": "myset", "family": "ipv4", "ipaddr": ["1.2.3.4", "objects/ns_04fadb5c"], "description": "Office servers"}'
 ```
+
+The `description` field is optional, up to 64 characters.
 
 Response example:
 ```json
@@ -8603,13 +8617,16 @@ It can raise the following validation errors:
 - `object_does_not_exists` if the referenced object does not exist
 - `loop_detected` if the object references itself
 - `invalid_ipaddr` if the IP address is not a valid IPv4/IPv6 address depending on the family
+- `description_too_long` if the length of `description` is greater than 64 characters
 
 ### edit-host-set
 
 Edit an existing host set:
 ```
-api-cli ns.objects edit-host-set --data '{"id": "ns_71b3a490", "name": "myset_new", "family": "ipv4", "ipaddr": ["6.7.8.9"]}'
+api-cli ns.objects edit-host-set --data '{"id": "ns_71b3a490", "name": "myset_new", "family": "ipv4", "ipaddr": ["6.7.8.9"], "description": "Office servers"}'
 ```
+
+The `description` field is optional, up to 64 characters: if it is missing the current description is kept, an empty string removes it.
 
 Response example:
 ```json
@@ -8624,6 +8641,7 @@ It may raise the following validation errors:
 - `object_does_not_exists` if the referenced object does not exist
 - `loop_detected` if the object references itself
 - `invalid_ipaddr` if the IP address is not a valid IPv4/IPv6 address depending on the family
+- `description_too_long` if the length of `description` is greater than 64 characters
 
 ### delete-host-set
 

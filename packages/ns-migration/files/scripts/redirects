@@ -6,7 +6,7 @@
 #
 
 import nsmigration
-from nethsec import utils
+from nethsec import objects, utils
 
 # NS7 zone names that differ on NethSecurity
 REFLECTION_ZONE_MAP = {'blue': 'guest', 'orange': 'dmz'}
@@ -28,12 +28,26 @@ def add_ipset(u, rname, restrict):
     u.set('firewall', sname, 'entry', restrict)
     return sname
 
+# Return the object of a NS7 reference, only if it is a single host or VPN user with the exported IP
+def link(pfname, ref, ip):
+    try:
+        oref = nsmigration.object_ref(u, ref)
+        single = oref and (objects.is_host(u, oref) or objects.is_domain(u, oref) or objects.is_singleton_host_set(u, oref) or objects.is_vpn_user(u, oref))
+        if single and objects.get_object_ips(u, oref) == [ip]:
+            return oref
+    except Exception:
+        pass
+    if ref:
+        nsmigration.vprint(f"Keeping IP of port forward {pfname}: object {ref} not linked")
+    return None
+
 (u, data, nmap) = nsmigration.init("redirects.json")
 
 for pf in data['redirects']:
     sname = ''
     name = pf.pop("key")
     pfname = utils.get_id(name)
+    ref = pf.pop('ns7_dst', None)
     desc = pf.pop("ns_description")
     # create port forward 
     nsmigration.vprint(f'Creating port forward {pfname}')
@@ -52,6 +66,14 @@ for pf in data['redirects']:
         pf['reflection_zone'] = [REFLECTION_ZONE_MAP.get(z, z) for z in pf['reflection_zone'] if z not in VPN_ZONES]
     for o in pf:
         u.set("firewall", pfname, o, pf[o])
+    # drop the link of a previous import
+    try:
+        u.delete("firewall", pfname, "ns_dst")
+    except Exception:
+        pass
+    oref = link(pfname, ref, pf.get('dest_ip'))
+    if oref:
+        u.set("firewall", pfname, "ns_dst", oref)
 
 # Save configuration
 u.commit("firewall")

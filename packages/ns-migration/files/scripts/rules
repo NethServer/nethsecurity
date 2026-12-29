@@ -5,18 +5,37 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 
+import ipaddress
 import nsmigration
-from nethsec import firewall, utils
+from nethsec import objects, utils
 
 (u, data, nmap) = nsmigration.init("rules.json")
 
 def by_position(e):
     return e["position"]
 
+# Clear host bits of a CIDR, as the objects script does on import
+def normalize(ip):
+    return str(ipaddress.IPv4Network(ip, strict=False)) if "/" in ip else ip
+
+# Return the object of a NS7 reference, only if it has the same IPs as the exported rule
+def link(rname, ref, ips):
+    try:
+        oref = nsmigration.object_ref(u, ref)
+        oips = objects.get_object_ips(u, oref) if oref else []
+        if oips and set(oips) == {normalize(ip) for ip in ips}:
+            return oref
+    except Exception:
+        pass
+    if ref:
+        nsmigration.vprint(f"Keeping IPs of firewall rule {rname}: object {ref} not linked")
+    return None
+
 data['rules'].sort(key=by_position)
 
 for rule in data['rules']:
     rname = utils.get_id(rule.pop('key'))
+    refs = {'ns_src': rule.pop('ns7_src', None), 'ns_dst': rule.pop('ns7_dst', None)}
     rule['name'] = utils.sanitize(rule['name'])
     del rule['position']
     nsmigration.vprint(f"Creating firewall rule {rname}")
@@ -24,6 +43,15 @@ for rule in data['rules']:
 
     for o in rule:
         u.set("firewall", rname, o, rule[o])
+    for (o, ips) in (('ns_src', 'src_ip'), ('ns_dst', 'dest_ip')):
+        # drop the link of a previous import
+        try:
+            u.delete("firewall", rname, o)
+        except Exception:
+            pass
+        oref = link(rname, refs[o], rule.get(ips))
+        if oref:
+            u.set("firewall", rname, o, oref)
 
 # Save configuration
 u.commit("firewall")

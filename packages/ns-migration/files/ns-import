@@ -58,7 +58,7 @@ tar xzf "$archive"
 cd $work_dir
 
 # Execute all scripts
-for f in $(find /usr/share/ns-migration/ -type f)
+for f in $(find /usr/share/ns-migration/ -type f | sort)
 do
     if [ -x "$f" ]; then
         echo "$f" $quiet $maps "$tmp_dir/export" | tee -a "$log"
@@ -79,12 +79,6 @@ rm -rf $tmp_dir
 
 # Commit everything
 uci commit
-
-# generate netifyd configuration
-cat <<EOF | python
-changes = ['network']
-exec(open('/usr/libexec/ns-api/post-commit/configure-netifyd.py').read())
-EOF
 
 # Restart services
 service network restart
