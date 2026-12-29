@@ -15,6 +15,9 @@ from nethsec import utils, firewall, ipsec, ovpn
 
 sas_list = None
 
+KE_ALGS = ['mlkem512', 'mlkem768', 'mlkem1024']
+DEFAULT_KE = 'mlkem768'
+
 ## Utils
 
 def get_wan_by_ip(u, ipaddr):
@@ -150,6 +153,48 @@ def uci_set_if_changed(u, config, section, option, value):
         return True
     return False
 
+def get_ke(u, proposal):
+    """ML-KEM of a proposal ('' if none) and whether it is enforced (no ke1_none fallback)."""
+    values = u.get('ipsec', proposal, 'ke', list=True, default=[])
+    ke = values[0] if values and values[0] in KE_ALGS else ''
+    return ke, bool(ke) and 'ke1_none' not in values
+
+def validate_ke(args):
+    for p in ['ike', 'esp']:
+        ke = args[p].get('ke', '')
+        if ke and ke not in KE_ALGS:
+            return utils.validation_error(f'{p}_ke', 'invalid', ke)
+
+def set_ke(u, proposal, conf, default):
+    cur_ke, cur_required = get_ke(u, proposal)
+    ke = conf.get('ke', default)
+    if ke is None:
+        ke = cur_ke
+    required = conf.get('ke_required')
+    if required is None:
+        required = cur_required
+    if ke and conf.get('dh_group'):
+        # ke1_none makes ML-KEM optional
+        uci_set_if_changed(u, 'ipsec', proposal, 'ke', [ke] if required else [ke, 'ke1_none'])
+    elif cur_ke:
+        u.delete('ipsec', proposal, 'ke')
+
+def sync_classic(u, proposal, link):
+    """Classic copy for optional ke, peers without ML-KEM reject any ke; None if the list is unchanged."""
+    classic = f'{proposal}_classic'
+    exists = u.get('ipsec', classic, default=None) is not None
+    ke, required = get_ke(u, proposal)
+    if ke and not required:
+        if not exists:
+            u.set('ipsec', classic, 'crypto_proposal')
+        for opt in ['encryption_algorithm', 'hash_algorithm', 'dh_group']:
+            uci_set_if_changed(u, 'ipsec', classic, opt, u.get('ipsec', proposal, opt, default=''))
+        uci_set_if_changed(u, 'ipsec', classic, 'ns_link', link)
+        return [proposal, classic]
+    if exists:
+        u.delete('ipsec', classic)
+        return [proposal]
+
 
 ## APIs
 
@@ -213,6 +258,9 @@ def list_tunnels():
     return {"tunnels": ret}
 
 def add_tunnel(args):
+    err = validate_ke(args)
+    if err:
+        return err
     u = EUci()
     iname = utils.get_random_id()
     return setup_tunnel(u, iname, args)
@@ -223,15 +271,22 @@ def setup_tunnel(u, iname, args):
     tunnel_base = f'{iname}_tunnel'
 
     link = f'ipsec/{iname}'
+    # no ML-KEM with IKEv1
+    if args['keyexchange'] == 'ikev1':
+        args['ike']['ke'] = args['esp']['ke'] = ''
     # create proposals
     u.set('ipsec', ike_p, 'crypto_proposal')
     for opt in ['encryption_algorithm', 'hash_algorithm', 'dh_group']:
         u.set('ipsec', ike_p, opt, args['ike'][opt])
+    set_ke(u, ike_p, args['ike'], DEFAULT_KE)
     u.set('ipsec', ike_p, 'ns_link', link)
     u.set('ipsec', esp_p, 'crypto_proposal')
     for opt in ['encryption_algorithm', 'hash_algorithm', 'dh_group']:
         u.set('ipsec', esp_p, opt, args['esp'][opt])
+    set_ke(u, esp_p, args['esp'], DEFAULT_KE)
     u.set('ipsec', esp_p, 'ns_link', link)
+    ike_list = sync_classic(u, ike_p, link) or [ike_p]
+    esp_list = sync_classic(u, esp_p, link) or [esp_p]
 
     # create tunnels
     tunnels = []
@@ -247,7 +302,7 @@ def setup_tunnel(u, iname, args):
             u.set('ipsec', tunnel, 'remote_subnet', [rs])
 
             u.set('ipsec', tunnel, 'rekeytime', args['esp']['rekeytime'])
-            u.set('ipsec', tunnel, 'crypto_proposal', [esp_p])
+            u.set('ipsec', tunnel, 'crypto_proposal', esp_list)
             u.set('ipsec', tunnel, 'closeaction', args.get('closeaction', 'none'))
             u.set('ipsec', tunnel, 'startaction', 'start')
             u.set('ipsec', tunnel, 'if_id', if_id)
@@ -261,7 +316,7 @@ def setup_tunnel(u, iname, args):
     u.set('ipsec', iname, 'authentication_method', 'psk')
     for opt in ['gateway', 'keyexchange', 'local_identifier', 'local_ip', 'enabled', 'remote_identifier', 'pre_shared_key']:
         u.set('ipsec', iname, opt, args[opt])
-    u.set('ipsec', iname, 'crypto_proposal', [ike_p])
+    u.set('ipsec', iname, 'crypto_proposal', ike_list)
     u.set('ipsec', iname, 'rekeytime', args['ike']['rekeytime'])
     u.set('ipsec', iname, 'keyingtries', 0)
     u.set('ipsec', iname, 'tunnel', tunnels)
@@ -309,19 +364,32 @@ def edit_tunnel(args):
         u.get("ipsec", id)
     except:
         return utils.validation_error("tunnel_not_found")
+    err = validate_ke(args)
+    if err:
+        return err
     
     ike_p = f'{id}_ike'
     esp_p = f'{id}_esp'
     tunnel_base = f'{id}_tunnel'
     link = f'ipsec/{id}'
+    # no ML-KEM with IKEv1
+    if args['keyexchange'] == 'ikev1':
+        args['ike']['ke'] = args['esp']['ke'] = ''
     
     # Update IKE proposal (only if changed)
     for opt in ['encryption_algorithm', 'hash_algorithm', 'dh_group']:
         uci_set_if_changed(u, 'ipsec', ike_p, opt, args['ike'][opt])
+    set_ke(u, ike_p, args['ike'], None)
     
     # Update ESP proposal (only if changed)
     for opt in ['encryption_algorithm', 'hash_algorithm', 'dh_group']:
         uci_set_if_changed(u, 'ipsec', esp_p, opt, args['esp'][opt])
+    set_ke(u, esp_p, args['esp'], None)
+
+    ike_list = sync_classic(u, ike_p, link)
+    if ike_list:
+        uci_set_if_changed(u, 'ipsec', id, 'crypto_proposal', ike_list)
+    esp_list = sync_classic(u, esp_p, link)
     
     # Build map of existing tunnels: (local_subnet, remote_subnet) -> tunnel_name
     # Keep a deterministic order of tunnel ids to reuse them when pairs change
@@ -371,6 +439,8 @@ def edit_tunnel(args):
             uci_set_if_changed(u, 'ipsec', t, opt, args[opt])
         uci_set_if_changed(u, 'ipsec', t, 'rekeytime', args['esp']['rekeytime'])
         uci_set_if_changed(u, 'ipsec', t, 'closeaction', args.get('closeaction', 'none'))
+        if esp_list:
+            uci_set_if_changed(u, 'ipsec', t, 'crypto_proposal', esp_list)
     
     # Reuse tunnel ids when changing subnet pairs: assign existing tunnel sections to new pairs before creating new ones
     available_tunnels = [t for (_idx, t) in ordered_tunnels if t not in [existing_tunnel_map[p] for p in pairs_to_keep]]
@@ -384,7 +454,7 @@ def edit_tunnel(args):
             for opt in ['ipcomp', 'dpdaction']:
                 uci_set_if_changed(u, 'ipsec', tunnel, opt, args[opt])
             uci_set_if_changed(u, 'ipsec', tunnel, 'rekeytime', args['esp']['rekeytime'])
-            uci_set_if_changed(u, 'ipsec', tunnel, 'crypto_proposal', [esp_p])
+            uci_set_if_changed(u, 'ipsec', tunnel, 'crypto_proposal', esp_list or [esp_p])
             uci_set_if_changed(u, 'ipsec', tunnel, 'closeaction', args.get('closeaction', 'none'))
             uci_set_if_changed(u, 'ipsec', tunnel, 'startaction', 'start')
             uci_set_if_changed(u, 'ipsec', tunnel, 'if_id', if_id)
@@ -401,7 +471,7 @@ def edit_tunnel(args):
             u.set('ipsec', tunnel, 'local_subnet', [ls])
             u.set('ipsec', tunnel, 'remote_subnet', [rs])
             u.set('ipsec', tunnel, 'rekeytime', args['esp']['rekeytime'])
-            u.set('ipsec', tunnel, 'crypto_proposal', [esp_p])
+            u.set('ipsec', tunnel, 'crypto_proposal', esp_list or [esp_p])
             u.set('ipsec', tunnel, 'closeaction', args.get('closeaction', 'none'))
             u.set('ipsec', tunnel, 'startaction', 'start')
             u.set('ipsec', tunnel, 'if_id', if_id)
@@ -557,6 +627,8 @@ def get_tunnel(id):
         ret['ike'][opt] = u.get('ipsec', ike_p, opt, default="")
     for opt in ['encryption_algorithm', 'hash_algorithm', 'dh_group']:
         ret['esp'][opt] = u.get('ipsec', esp_p, opt, default="")
+    ret['ike']['ke'], ret['ike']['ke_required'] = get_ke(u, ike_p)
+    ret['esp']['ke'], ret['esp']['ke_required'] = get_ke(u, esp_p)
 
     for t in utils.get_all_by_type(u, 'ipsec', 'tunnel'):
         if t.startswith(tunnel):
@@ -593,7 +665,8 @@ def get_defaults():
     local = f"@tun{num}.local"
     remote = f"@tun{num}.remote"
     key = subprocess.run(["openssl", "rand", "-base64", "66"], capture_output=True, text=True).stdout.rstrip().replace('\n','')
-    return {"pre_shared_key": key, "local_identifier": local, "remote_identifier": remote, "local_networks": ovpn.get_local_networks(u)}
+    proposal = {"encryption_algorithm": "aes256", "hash_algorithm": "sha384", "dh_group": "ecp384", "ke": DEFAULT_KE, "ke_required": False}
+    return {"pre_shared_key": key, "local_identifier": local, "remote_identifier": remote, "local_networks": ovpn.get_local_networks(u), "ike": proposal, "esp": proposal}
 
 def restart_swanctl():
     """Restart the swanctl daemon."""
@@ -609,12 +682,12 @@ def list_algs():
             {"name": "AES 128", "id": "aes128"},
             {"name": "AES 192", "id": "aes192"},
             {"name": "AES 256", "id": "aes256"},
-            {"name": "3DES", "id": "3des"},
-            {"name": "128 bit Blowfish-CBC", "id": "blowfish"}
+            {"name": "3DES", "id": "3des", "deprecated": True},
+            {"name": "128 bit Blowfish-CBC", "id": "blowfish", "deprecated": True}
         ],
        "integrity" : [
-            {"name": "MD5", "id": "md5"},
-            {"name": "SHA1", "id": "sha1"},
+            {"name": "MD5", "id": "md5", "deprecated": True},
+            {"name": "SHA1", "id": "sha1", "deprecated": True},
             {"name": "SHA256", "id": "sha256"},
             {"name": "SHA384", "id": "sha384"},
             {"name": "SHA512", "id": "sha512"},
@@ -624,9 +697,9 @@ def list_algs():
         ],
         "dh" : [
             {"name": "-", "id": ""},
-            {"name": "1024 bit (DH-2)", "id": "modp1024"},
-            {"name": "1536 bit (DH-5)", "id": "modp1536"},
-            {"name": "2048 bit (DH-14)", "id": "modp2048"},
+            {"name": "1024 bit (DH-2)", "id": "modp1024", "deprecated": True},
+            {"name": "1536 bit (DH-5)", "id": "modp1536", "deprecated": True},
+            {"name": "2048 bit (DH-14)", "id": "modp2048", "deprecated": True},
             {"name": "3072 bit (DH-15)", "id": "modp3072"},
             {"name": "4096 bit (DH-16)", "id": "modp4096"},
             {"name": "6144 bit (DH-17)", "id": "modp6144"},
@@ -635,7 +708,13 @@ def list_algs():
             {"name": "ECP384 (DH-20)", "id": "ecp384"},
             {"name": "ECP521 (DH-21)", "id": "ecp521"},
             {"name": "Curve 25519", "id": "curve25519"},
-            {"name": "Newhope 128", "id": "newhope"},
+            {"name": "Newhope 128", "id": "newhope", "deprecated": True},
+        ],
+        "ke" : [
+            {"name": "-", "id": ""},
+            {"name": "ML-KEM-512", "id": "mlkem512"},
+            {"name": "ML-KEM-768", "id": "mlkem768"},
+            {"name": "ML-KEM-1024", "id": "mlkem1024"},
         ]
     }
     return ret
@@ -654,8 +733,8 @@ if cmd == 'list':
         "restart": {},
         "add-tunnel": {
             "ns_name": "tun1",
-            "ike": {"encryption_algorithm": "3des", "hash_algorithm": "md5", "encryption_algorithm": "3des", "dh_group": "mod1024", "rekeytime": "3600"},
-            "esp": {"encryption_algorithm": "3des", "hash_algorithm": "md5", "encryption_algorithm": "3des", "dh_group": "mod1024", "rekeytime": "3600"},
+            "ike": {"encryption_algorithm": "aes256", "hash_algorithm": "sha384", "dh_group": "ecp384", "ke": "mlkem768", "ke_required": False, "rekeytime": "3600"},
+            "esp": {"encryption_algorithm": "aes256", "hash_algorithm": "sha384", "dh_group": "ecp384", "ke": "mlkem768", "ke_required": False, "rekeytime": "3600"},
             "pre_shared_key": "xxxxxxxxxxxxxxxxxxx",
             "local_identifier": "@ipsec1.local",
             "remote_identifier": "@ipsec1.remote",
@@ -672,8 +751,8 @@ if cmd == 'list':
         "edit-tunnel": {
             "id": "ns_tun1",
             "ns_name": "tun1",
-            "ike": {"encryption_algorithm": "3des", "hash_algorithm": "md5", "encryption_algorithm": "3des", "dh_group": "mod1024", "rekeytime": "3600"},
-            "esp": {"encryption_algorithm": "3des", "hash_algorithm": "md5", "encryption_algorithm": "3des", "dh_group": "mod1024", "rekeytime": "3600"},
+            "ike": {"encryption_algorithm": "aes256", "hash_algorithm": "sha384", "dh_group": "ecp384", "ke": "mlkem768", "ke_required": False, "rekeytime": "3600"},
+            "esp": {"encryption_algorithm": "aes256", "hash_algorithm": "sha384", "dh_group": "ecp384", "ke": "mlkem768", "ke_required": False, "rekeytime": "3600"},
             "pre_shared_key": "xxxxxxxxxxxxxxxxxxx",
             "local_identifier": "@ipsec1.local",
             "remote_identifier": "@ipsec1.remote",
