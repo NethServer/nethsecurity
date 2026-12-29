@@ -1,0 +1,433 @@
+#!/usr/bin/python3
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-2.0-only
+#
+
+# Traffic history from the ns-monitoring database.
+# shortcut: reads the database directly while testing, to be replaced by the daemon's own API.
+
+import json
+import os
+import sqlite3
+import sys
+import time
+
+from nethsec.utils import generic_error, validation_error
+
+HOUR = 3_600_000
+DAY = 24 * HOUR
+# name, bucket, longest range read from it, retention, all in ms; the last one takes everything else
+TIERS = [
+    ("1m", 60_000, 6 * HOUR, 2 * DAY),
+    ("15m", 15 * 60_000, 7 * DAY, 30 * DAY),
+    ("1h", HOUR, None, 365 * DAY),
+]
+FILTERS = ("devices", "applications", "protocols", "remotes", "interfaces")
+REMOTE_OPTIONS = 200
+# timeline buckets, the first that is a multiple of the tier and gives at most TIMELINE_POINTS
+STEPS = [m * 60_000 for m in (1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440)]
+TIMELINE_POINTS = 120
+TOP_ROWS = 10
+CONNECTION_ROWS = 25
+PAGE_SIZES = (10, 25, 50, 100)
+# filtered flows in range above which a page reads the time index, see flows()
+DENSE_FLOWS = 1000
+TOP_BY = ("devices", "applications", "remotes")
+
+
+def connect():
+    # same choice as the ns-monitoring init script
+    with open("/proc/mounts") as f:
+        disk = " /mnt/data " in f.read()
+    path = "/mnt/data/ns-monitoring/flows.db" if disk else "/var/run/ns-monitoring/flows.db"
+    if not os.path.exists(path):
+        return None
+    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+
+
+def tier(start, end):
+    now = int(time.time() * 1000)
+    for name, bucket, span, retention in TIERS:
+        if (span is None or end - start <= span) and start >= now - retention:
+            return name, bucket
+    return TIERS[-1][0], TIERS[-1][1]
+
+
+def placeholders(values):
+    return ",".join("?" * len(values))
+
+
+def by_device(filters):
+    """True when the per-device rollups can answer: no filter, or device filters only."""
+    return not any(filters[f] for f in FILTERS if f != "devices")
+
+
+def device_filter(filters):
+    if not filters["devices"]:
+        return "1", []
+    return f"device_id IN (SELECT id FROM devices WHERE key IN ({placeholders(filters['devices'])}))", filters[
+        "devices"
+    ]
+
+
+def endpoint_filter(filters):
+    """WHERE clause on endpoints for the filters, values of one filter are ORed."""
+    clauses, args = [], []
+    if filters["devices"]:
+        clauses.append(f"device_id IN (SELECT id FROM devices WHERE key IN ({placeholders(filters['devices'])}))")
+        args += filters["devices"]
+    for name, column in (("applications", "application"), ("protocols", "protocol"), ("remotes", "remote")):
+        if filters[name]:
+            clauses.append(f"{column} IN ({placeholders(filters[name])})")
+            args += filters[name]
+    if filters["interfaces"]:
+        p = placeholders(filters["interfaces"])
+        clauses.append(f"(nfq_src_iface IN ({p}) OR nfq_dst_iface IN ({p}))")
+        args += filters["interfaces"] * 2
+    return " AND ".join(clauses) or "1", args
+
+
+def device_info(db, device_id):
+    row = db.execute(
+        """SELECT key, mac, (SELECT ip FROM device_addresses WHERE device_id = d.id ORDER BY last_seen DESC LIMIT 1)
+        FROM devices d WHERE id = ?""",
+        (device_id,),
+    ).fetchone()
+    return {"key": row[0], "mac": row[1] or "", "ip": row[2] or ""} if row else None
+
+
+def summary(db, start, end, filters):
+    name, bucket = tier(start, end)
+    start -= start % bucket
+
+    if by_device(filters):
+        # every number comes from the per-device rollup
+        where, args = device_filter(filters)
+        where, args = f"ts >= ? AND ts < ? AND {where}", [start, end, *args]
+        download, upload, devices, flows = db.execute(
+            f"""SELECT coalesce(sum(other_bytes), 0), coalesce(sum(local_bytes), 0), count(DISTINCT device_id),
+            coalesce(sum(flows), 0) FROM device_traffic_{name} WHERE {where}""",
+            args,
+        ).fetchone()
+        peak = db.execute(
+            f"""WITH b AS (SELECT ts, device_id, local_bytes + other_bytes bytes FROM device_traffic_{name} WHERE {where}),
+            p AS (SELECT ts, sum(bytes) total FROM b GROUP BY ts ORDER BY total DESC LIMIT 1)
+            SELECT p.ts, p.total, b.device_id FROM p JOIN b USING (ts) ORDER BY b.bytes DESC LIMIT 1""",
+            args,
+        ).fetchone()
+    else:
+        # endpoint_id IN (...) reads the rollup on its primary key, a join would scan every endpoint in range
+        where, args = endpoint_filter(filters)
+        traffic = f"""t AS (SELECT ts, endpoint_id, local_bytes, other_bytes FROM traffic_{name}
+            WHERE ts >= ? AND ts < ? AND endpoint_id IN (SELECT id FROM endpoints WHERE {where}))"""
+        targs = [start, end, *args]
+        download, upload, devices = db.execute(
+            f"""WITH {traffic} SELECT coalesce(sum(t.other_bytes), 0), coalesce(sum(t.local_bytes), 0),
+            count(DISTINCT e.device_id) FROM t JOIN endpoints e ON e.id = t.endpoint_id""",
+            targs,
+        ).fetchone()
+        (flows,) = db.execute(
+            f"""SELECT count(*) FROM flows WHERE first_seen_at >= ? AND first_seen_at < ?
+            AND endpoint_id IN (SELECT id FROM endpoints WHERE {where})""",
+            targs,
+        ).fetchone()
+        peak = db.execute(
+            f"""WITH {traffic},
+            b AS (SELECT t.ts, e.device_id, sum(t.local_bytes + t.other_bytes) bytes
+                FROM t JOIN endpoints e ON e.id = t.endpoint_id GROUP BY 1, 2),
+            p AS (SELECT ts, sum(bytes) total FROM b GROUP BY ts ORDER BY total DESC LIMIT 1)
+            SELECT p.ts, p.total, b.device_id FROM p JOIN b USING (ts) ORDER BY b.bytes DESC LIMIT 1""",
+            targs,
+        ).fetchone()
+
+    return {
+        "download": download,
+        "upload": upload,
+        "devices": devices,
+        "flows": flows,
+        "peak": {
+            "time": peak[0],
+            "bucket": bucket,
+            "bytes_per_second": peak[1] * 1000 // bucket,
+            "device": device_info(db, peak[2]),
+        }
+        if peak
+        else None,
+    }
+
+
+def timeline(db, start, end, filters):
+    name, bucket = tier(start, end)
+    step = next((s for s in STEPS if s % bucket == 0 and (end - start) / s <= TIMELINE_POINTS), STEPS[-1])
+    start -= start % step
+    if by_device(filters):
+        table = f"device_traffic_{name}"
+        where, args = device_filter(filters)
+    else:
+        table = f"traffic_{name}"
+        where, args = endpoint_filter(filters)
+        where = f"endpoint_id IN (SELECT id FROM endpoints WHERE {where})"
+    rows = db.execute(
+        f"""SELECT ts - ts % ? t, sum(other_bytes), sum(local_bytes) FROM {table}
+        WHERE ts >= ? AND ts < ? AND {where} GROUP BY t ORDER BY t""",
+        (step, start, end, *args),
+    )
+    # buckets with no traffic are left out, the chart shows them as gaps
+    return {
+        "step": step,
+        "buckets": [{"time": time, "download": download, "upload": upload} for time, download, upload in rows],
+    }
+
+
+def top(db, start, end, filters, by):
+    """The TOP_ROWS devices, applications or remotes with the most traffic."""
+    name, bucket = tier(start, end)
+    start -= start % bucket
+    order = "ORDER BY sum(other_bytes + local_bytes) DESC LIMIT ?"
+    if by == "devices" and by_device(filters):
+        where, args = device_filter(filters)
+        rows = db.execute(
+            f"""SELECT device_id, sum(other_bytes), sum(local_bytes) FROM device_traffic_{name}
+            WHERE ts >= ? AND ts < ? AND {where} GROUP BY device_id {order}""",
+            (start, end, *args, TOP_ROWS),
+        ).fetchall()
+    elif by == "applications" and not any(filters[f] for f in FILTERS if f != "applications"):
+        args = filters["applications"]
+        where = f"application IN ({placeholders(args)})" if args else "1"
+        rows = db.execute(
+            f"""SELECT application, sum(other_bytes), sum(local_bytes) FROM application_traffic_{name}
+            WHERE ts >= ? AND ts < ? AND {where} GROUP BY application {order}""",
+            (start, end, *args, TOP_ROWS),
+        ).fetchall()
+    else:
+        # summed per endpoint first, so the join runs once per endpoint instead of once per bucket
+        where, args = "", []
+        if any(filters[f] for f in FILTERS):
+            where, args = endpoint_filter(filters)
+            where = f"AND endpoint_id IN (SELECT id FROM endpoints WHERE {where})"
+        column = {"devices": "device_id", "applications": "application", "remotes": "remote"}[by]
+        rows = db.execute(
+            f"""SELECT e.{column}, sum(t.other_bytes), sum(t.local_bytes)
+            FROM (SELECT endpoint_id, sum(other_bytes) other_bytes, sum(local_bytes) local_bytes FROM traffic_{name}
+                WHERE ts >= ? AND ts < ? {where} GROUP BY endpoint_id) t
+            JOIN endpoints e ON e.id = t.endpoint_id GROUP BY 1 {order}""",
+            (start, end, *args, TOP_ROWS),
+        ).fetchall()
+
+    items = []
+    for value, download, upload in rows:
+        item = {"value": value, "download": download, "upload": upload}
+        if by == "devices":
+            # a device pruned since its traffic was summed shows as its id
+            info = device_info(db, value) or {"key": str(value), "mac": "", "ip": ""}
+            item.update(info)
+            item["value"] = item.pop("key")
+        items.append(item)
+    return {"items": items}
+
+
+def connections(db, start, end, filters):
+    """The CONNECTION_ROWS application and remote pairs with the most traffic."""
+    name, bucket = tier(start, end)
+    start -= start % bucket
+    where, args = "", []
+    if any(filters[f] for f in FILTERS):
+        where, args = endpoint_filter(filters)
+        where = f"AND endpoint_id IN (SELECT id FROM endpoints WHERE {where})"
+    rows = db.execute(
+        f"""SELECT e.application, e.remote, sum(t.other_bytes), sum(t.local_bytes)
+        FROM (SELECT endpoint_id, sum(other_bytes) other_bytes, sum(local_bytes) local_bytes FROM traffic_{name}
+            WHERE ts >= ? AND ts < ? {where} GROUP BY endpoint_id) t
+        JOIN endpoints e ON e.id = t.endpoint_id
+        GROUP BY 1, 2 ORDER BY sum(t.other_bytes + t.local_bytes) DESC LIMIT ?""",
+        (start, end, *args, CONNECTION_ROWS),
+    )
+    return {
+        "items": [
+            {"application": application, "remote": remote, "download": download, "upload": upload}
+            for application, remote, download, upload in rows
+        ]
+    }
+
+
+def flow_timeline(db, start, end, filters):
+    """Flows started in each bucket, same buckets as timeline()."""
+    name, bucket = tier(start, end)
+    step = next((s for s in STEPS if s % bucket == 0 and (end - start) / s <= TIMELINE_POINTS), STEPS[-1])
+    start -= start % step
+    if by_device(filters):
+        where, args = device_filter(filters)
+        query = f"""SELECT ts - ts % ? t, sum(flows) FROM device_traffic_{name}
+            WHERE ts >= ? AND ts < ? AND {where} GROUP BY t HAVING sum(flows) > 0 ORDER BY t"""
+    else:
+        where, args = endpoint_filter(filters)
+        query = f"""SELECT first_seen_at - first_seen_at % ? t, count(*) FROM flows
+            WHERE first_seen_at >= ? AND first_seen_at < ? AND endpoint_id IN (SELECT id FROM endpoints WHERE {where})
+            GROUP BY t ORDER BY t"""
+    rows = db.execute(query, (step, start, end, *args))
+    return {"step": step, "buckets": [{"time": time, "flows": flows} for time, flows in rows]}
+
+
+def flows(db, start, end, filters, page, page_size):
+    """Flows started in the range, newest first."""
+    where, args = "", []
+    if any(filters[f] for f in FILTERS):
+        where, args = endpoint_filter(filters)
+        where = f"AND f.endpoint_id IN (SELECT id FROM endpoints WHERE {where})"
+    (total,) = db.execute(
+        f"SELECT count(*) FROM flows f WHERE f.first_seen_at >= ? AND f.first_seen_at < ? {where}",
+        (start, end, *args),
+    ).fetchone()
+    # with many matches walking the time index finds a page first, +endpoint_id keeps sqlite off the endpoint one
+    if where and total >= DENSE_FLOWS:
+        where = where.replace("f.endpoint_id IN", "+f.endpoint_id IN")
+    cursor = db.execute(
+        f"""SELECT f.id, f.first_seen_at, f.last_seen_at, f.ended_at, f.reason, d.key AS device_key,
+            d.mac AS device_mac, f.local_ip, f.local_port, e.application, e.protocol, e.remote, f.other_ip,
+            f.other_port, f.ip_protocol, e.nfq_src_iface AS src_iface, e.nfq_dst_iface AS dst_iface,
+            f.other_bytes AS download, f.local_bytes AS upload
+        FROM flows f JOIN endpoints e ON e.id = f.endpoint_id JOIN devices d ON d.id = e.device_id
+        WHERE f.first_seen_at >= ? AND f.first_seen_at < ? {where}
+        ORDER BY f.first_seen_at DESC LIMIT ? OFFSET ?""",
+        (start, end, *args, page_size, (page - 1) * page_size),
+    )
+    columns = [column[0] for column in cursor.description]
+    return {"total": total, "flows": [dict(zip(columns, row)) for row in cursor]}
+
+
+def device(db, key):
+    row = db.execute("SELECT id, mac, first_seen, last_seen FROM devices WHERE key = ?", (key,)).fetchone()
+    if not row:
+        return generic_error("device_not_found")
+    device_id, mac, first_seen, last_seen = row
+    addresses = db.execute(
+        "SELECT ip, first_seen, last_seen FROM device_addresses WHERE device_id = ? ORDER BY last_seen DESC",
+        (device_id,),
+    ).fetchall()
+    return {
+        "key": key,
+        "mac": mac or "",
+        "first_seen": first_seen,
+        "last_seen": last_seen,
+        "addresses": [{"ip": ip, "first_seen": first, "last_seen": last} for ip, first, last in addresses],
+    }
+
+
+def options(db, start, end):
+    name, bucket = tier(start, end)
+    start -= start % bucket
+    devices = db.execute(
+        f"""SELECT key, coalesce(mac, ''), coalesce((SELECT ip FROM device_addresses WHERE device_id = d.id
+            ORDER BY last_seen DESC LIMIT 1), '')
+        FROM devices d WHERE id IN (SELECT device_id FROM device_traffic_{name} WHERE ts >= ? AND ts < ?)""",
+        (start, end),
+    ).fetchall()
+    # shortcut: full scan of endpoints, add an index on last_seen if it gets slow with a year of them
+    seen = "FROM endpoints WHERE last_seen >= ? AND first_seen < ?"
+
+    def distinct(column):
+        return [row[0] for row in db.execute(f"SELECT DISTINCT {column} {seen} ORDER BY 1", (start, end)) if row[0]]
+
+    remotes = db.execute(
+        f"SELECT remote {seen} GROUP BY remote ORDER BY count(*) DESC LIMIT {REMOTE_OPTIONS}", (start, end)
+    ).fetchall()
+    return {
+        "devices": [{"key": key, "mac": mac, "ip": ip} for key, mac, ip in devices],
+        "applications": distinct("application"),
+        "protocols": distinct("protocol"),
+        # the most talked to, there are tens of thousands a day
+        "remotes": [row[0] for row in remotes],
+        "interfaces": sorted(set(distinct("nfq_src_iface") + distinct("nfq_dst_iface"))),
+    }
+
+
+def parse_range(data):
+    start, end = data.get("from"), data.get("to")
+    if not isinstance(start, int) or start < 0:
+        return validation_error("from", "invalid_time", start)
+    if not isinstance(end, int) or end <= start:
+        return validation_error("to", "invalid_time", end)
+    return None
+
+
+def parse_filters(data):
+    filters = data.get("filters", {})
+    if not isinstance(filters, dict):
+        return None, validation_error("filters", "invalid_filters", filters)
+    for name in FILTERS:
+        values = filters.get(name, [])
+        if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+            return None, validation_error(name, "invalid_filter", values)
+    return {name: filters.get(name, []) for name in FILTERS}, None
+
+
+def call(action, data):
+    if action == "get-device":
+        if not isinstance(data.get("key"), str):
+            return validation_error("key", "invalid_key", data.get("key"))
+        db = connect()
+        return device(db, data["key"]) if db else generic_error("database_not_found")
+    error = parse_range(data)
+    if error:
+        return error
+    db = connect()
+    if db is None:
+        return generic_error("database_not_found")
+    if action == "list-filters":
+        return options(db, data["from"], data["to"])
+    filters, error = parse_filters(data)
+    if error:
+        return error
+    if action == "get-summary":
+        return summary(db, data["from"], data["to"], filters)
+    if action == "list-top":
+        if data.get("by") not in TOP_BY:
+            return validation_error("by", "invalid_by", data.get("by"))
+        return top(db, data["from"], data["to"], filters, data["by"])
+    if action == "list-flows":
+        page, page_size = data.get("page", 1), data.get("page_size", 50)
+        if not isinstance(page, int) or isinstance(page, bool) or page < 1:
+            return validation_error("page", "invalid_page", page)
+        if page_size not in PAGE_SIZES:
+            return validation_error("page_size", "invalid_page_size", page_size)
+        return flows(db, data["from"], data["to"], filters, page, page_size)
+    if action == "get-flow-timeline":
+        return flow_timeline(db, data["from"], data["to"], filters)
+    if action == "list-connections":
+        return connections(db, data["from"], data["to"], filters)
+    return timeline(db, data["from"], data["to"], filters)
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1]
+    if cmd == "list":
+        example = {"from": 1764720000000, "to": 1764806400000}
+        filters = {name: [] for name in FILTERS}
+        print(
+            json.dumps(
+                {
+                    "get-summary": {**example, "filters": filters},
+                    "get-timeline": {**example, "filters": filters},
+                    "list-top": {**example, "filters": filters, "by": "devices"},
+                    "list-filters": example,
+                    "get-device": {"key": "84:fd:d1:8f:97:88"},
+                    "list-flows": {**example, "filters": filters, "page": 1, "page_size": 50},
+                    "get-flow-timeline": {**example, "filters": filters},
+                    "list-connections": {**example, "filters": filters},
+                }
+            )
+        )
+    elif cmd == "call" and sys.argv[2] in (
+        "get-summary",
+        "get-timeline",
+        "list-top",
+        "list-filters",
+        "get-device",
+        "list-flows",
+        "get-flow-timeline",
+        "list-connections",
+    ):
+        print(json.dumps(call(sys.argv[2], json.load(sys.stdin))))
+    else:
+        print(json.dumps(generic_error("invalid_action")))

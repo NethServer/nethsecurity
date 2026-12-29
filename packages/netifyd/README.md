@@ -85,31 +85,26 @@ The `firewall_traffic` option is a list of nftables chains to add for DPI analys
 
 | Chain     | Description                                                                             |
 | --------- | --------------------------------------------------------------------------------------- |
-| `input`   | Analyze traffic destined for the firewall itself                                        |
-| `output`  | Analyze traffic originated by the firewall itself (e.g., DNS queries, monitoring pings) |
+| `input`   | Analyze connections to the firewall itself (e.g., UI, SSH, DNS from clients)            |
+| `output`  | Analyze connections originated by the firewall itself (e.g., updates, monitoring pings) |
 | `forward` | Analyze traffic passing through the firewall (transit traffic)                          |
 
-By default (if the option is missing or empty after validation), all three chains are enabled.
+By default (if the option is missing or empty after validation), `input` and `forward` are enabled: `input` shows what touches the firewall, the firewall's own traffic is left out.
 
-Invalid chain names trigger a warning and are skipped. If all values are invalid, the configuration falls back to enabling all chains with a warning.
+Both directions of a connection are analyzed whatever the selection: `input` alone still queues the firewall's answers from the output hook, and `output` alone the replies it gets from the input hook.
+
+Invalid chain names trigger a warning and are skipped. If all values are invalid, the configuration falls back to the default with a warning.
 
 ### Examples
 
 ```bash
-# Default: all three chains enabled
+# Default: input and forward
 uci delete netifyd.config.firewall_traffic
 uci commit netifyd
 reload_config
 
 # Analyze only forwarded traffic
 uci del_list netifyd.config.firewall_traffic
-uci add_list netifyd.config.firewall_traffic='forward'
-uci commit netifyd
-reload_config
-
-# Analyze input and forward, skip firewall-originated traffic
-uci del_list netifyd.config.firewall_traffic
-uci add_list netifyd.config.firewall_traffic='input'
 uci add_list netifyd.config.firewall_traffic='forward'
 uci commit netifyd
 reload_config

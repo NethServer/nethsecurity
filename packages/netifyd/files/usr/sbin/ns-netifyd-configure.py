@@ -53,7 +53,10 @@ table inet netifyd {
     set nfq_bypass_v4 { type ipv4_addr; flags interval; auto-merge; }
     set nfq_bypass_v6 { type ipv6_addr; flags interval; auto-merge; }
 
-{%- if 'input' in firewall_chains %}
+{#- input: connections to the firewall, output: connections from it. Each one needs both hooks, since
+    the input hook carries the requests of the first and the replies of the second, the output hook the
+    opposite. -#}
+{%- if 'input' in firewall_chains or 'output' in firewall_chains %}
 
     # push input packets to userspace queues for DPI analysis
     chain nfq_input {
@@ -62,9 +65,12 @@ table inet netifyd {
 
         # Skip untracked traffic
         ct state untracked accept
+{%- if 'input' not in firewall_chains %}
+        # Skip connections to the firewall
+        ct direction original accept
+{%- endif %}
 {%- if 'output' not in firewall_chains %}
-        # Skip reply traffic for connections initiated by the firewall itself
-        # (e.g. DNS responses, monitoring ping replies)
+        # Skip replies to connections initiated by the firewall
         ct direction reply accept
 {%- endif %}
         # Accept traffic matching bypass set
@@ -101,7 +107,7 @@ table inet netifyd {
     }
 {%- endif %}
 
-{%- if 'output' in firewall_chains %}
+{%- if 'input' in firewall_chains or 'output' in firewall_chains %}
 
     # push output packets to userspace queues for DPI analysis
     chain nfq_output {
@@ -110,6 +116,14 @@ table inet netifyd {
 
         # Skip untracked traffic
         ct state untracked accept
+{%- if 'output' not in firewall_chains %}
+        # Skip connections initiated by the firewall
+        ct direction original accept
+{%- endif %}
+{%- if 'input' not in firewall_chains %}
+        # Skip replies to connections to the firewall
+        ct direction reply accept
+{%- endif %}
         # Accept traffic matching bypass set
         ip saddr @nfq_bypass_v4 accept
         ip daddr @nfq_bypass_v4 accept
@@ -150,17 +164,18 @@ def render(template, **values):
 
 
 def get_firewall_chains(u):
-    """Chains to analyze from netifyd.config.firewall_traffic, all of them when missing or invalid"""
+    """Chains to analyze from netifyd.config.firewall_traffic, input and forward when missing or invalid"""
     valid_chains = ['input', 'output', 'forward']
+    default_chains = ['input', 'forward']
     firewall_chains = []
-    for chain in u.get('netifyd', 'config', 'firewall_traffic', dtype=str, list=True, default=valid_chains):
+    for chain in u.get('netifyd', 'config', 'firewall_traffic', dtype=str, list=True, default=default_chains):
         if chain in valid_chains:
             firewall_chains.append(chain)
         else:
             print(f"Warning: invalid firewall_traffic value '{chain}', ignoring. Valid values: {valid_chains}", file=sys.stderr)
     if not firewall_chains:
-        print('Warning: no valid firewall_traffic chains configured, defaulting to all chains.', file=sys.stderr)
-        firewall_chains = valid_chains
+        print(f'Warning: no valid firewall_traffic chains configured, defaulting to {default_chains}.', file=sys.stderr)
+        firewall_chains = default_chains
     return firewall_chains
 
 
