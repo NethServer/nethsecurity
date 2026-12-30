@@ -1,0 +1,6 @@
+extends: existence
+message: "Use the ellipsis character '…' instead of three dots."
+level: warning
+nonword: true
+tokens:
+  - '\.\.\.'

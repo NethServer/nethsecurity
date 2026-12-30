@@ -1,0 +1,5 @@
+extends: existence
+message: "Put a space between the number and the unit in '%s'."
+level: error
+raw:
+  - \b\d+(?:kB|KB|MB|GB|TB|ms|Mbps|Gbps)\b

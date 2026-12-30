@@ -1,0 +1,25 @@
+# Names from the Nebula glossary: https://nethesis.github.io/nebula-design-system/glossary.json
+extends: substitution
+message: "Use '%s' instead of '%s'."
+level: error
+ignorecase: false
+swap:
+  Nethsecurity|NETHSECURITY|Neth Security|Nsec: NethSecurity
+  Nethserver: NethServer
+  NS7: NethServer 7
+  NS8: NethServer 8
+  OpenWRT|Openwrt: OpenWrt
+  Github: GitHub
+  Wireguard: WireGuard
+  Strongswan|StrongSwan: strongSwan
+  Threat shield|ThreatShield|threat shield: Threat Shield
+  Multi[- ]WAN|Multiwan: MultiWAN
+  Flashstart: FlashStart
+  "[Bb]lacklists?|[Bb]lock list": blocklist
+  "[Ww]hitelists?|[Aa]llow list": allowlist
+  "[Hh]ost name": hostname
+  "[Uu]ser name": username
+  "[Ll]icence": license
+  "Two-Factor Authentication|[Tt]wo factor authentication": two-factor authentication
+  "[Ff]irewall unit": unit
+  e-mail: email

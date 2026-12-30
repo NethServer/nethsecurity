@@ -1,0 +1,16 @@
+extends: existence
+message: "Remove '%s': state the fact."
+level: error
+ignorecase: true
+tokens:
+  - deliberately
+  - intentionally
+  - on purpose
+  - the whole reason
+  - simply
+  - obviously
+  - clearly
+  - of course
+  - easily
+  - note that
+  - please
